@@ -1,32 +1,7 @@
 import { useEffect, useState } from 'react';
 import api from '../api';
-
-function getKolkataDateString() {
-  return new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'Asia/Kolkata',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).format(new Date());
-}
-
-function formatTime(value) {
-  if (!value) return '—';
-  return new Date(value).toLocaleTimeString([], {
-    hour: '2-digit',
-    minute: '2-digit',
-    timeZone: 'Asia/Kolkata',
-  });
-}
-
-function getWorkingHoursLabel(record) {
-  if (!record) return '—';
-  if (record.workingHours) return record.workingHours;
-  if (!record.checkOut) return 'In Progress';
-  const diffMs = new Date(record.checkOut).getTime() - new Date(record.checkIn).getTime();
-  const totalMinutes = Math.max(0, Math.floor(diffMs / 60000));
-  return `${Math.floor(totalMinutes / 60)}h ${totalMinutes % 60}m`;
-}
+import StatusBadge from '../components/StatusBadge';
+import { formatTime, getKolkataDateString, getWorkingHoursLabel } from '../utils/formatters';
 
 export default function EmployeeAttendance() {
   const [todayDate, setTodayDate] = useState(getKolkataDateString());
@@ -192,13 +167,10 @@ export default function EmployeeAttendance() {
                     <td>{formatTime(record.checkOut)}</td>
                     <td>{getWorkingHoursLabel(record)}</td>
                     <td>
-                      <span
-                        className={`badge ${
-                          record.checkOut ? 'badge-success' : 'badge-warning'
-                        }`}
-                      >
-                        {record.checkOut ? 'Completed' : 'Checked In'}
-                      </span>
+                      <StatusBadge
+                        status={record.checkOut ? 'completed' : 'checked in'}
+                        label={record.checkOut ? 'Completed' : 'Checked In'}
+                      />
                     </td>
                   </tr>
                 ))}

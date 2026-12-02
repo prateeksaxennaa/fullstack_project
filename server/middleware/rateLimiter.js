@@ -10,4 +10,14 @@ const loginLimiter = rateLimit({
   },
 });
 
-module.exports = { loginLimiter };
+const registerLimiter = rateLimit({
+  windowMs: Number(process.env.REGISTER_RATE_LIMIT_WINDOW_MS) || 15 * 60 * 1000,
+  max: Number(process.env.REGISTER_RATE_LIMIT_MAX) || 10,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    message: 'Too many registration attempts. Please try again later.',
+  },
+});
+
+module.exports = { loginLimiter, registerLimiter };

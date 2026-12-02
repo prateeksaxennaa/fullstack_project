@@ -2,9 +2,9 @@
 
 ## Overview
 The application follows a decoupled **3-tier MERN architecture**:
-1. **Presentation Layer (React + Vite)**: Single-page application using React Context API (`AuthContext`) for session state, `ProtectedRoute` for role-based navigation guards, and Axios (`withCredentials: true`) for API calls.
-2. **Application Layer (Node.js + Express)**: Modular routes, `express-validator` input validation, `helmet` + CORS security headers, `express-rate-limit` on login, JWT HTTP-only cookie verification (`protect`, `adminOnly`), `node-cache` for employee directory caching, and centralized error handling.
-3. **Data Layer (MongoDB + Mongoose)**: Four collections (`Users`, `Attendance`, `Leaves`, `Payroll`) connected via `ObjectId` references and protected by unique compound indexes.
+1. **Presentation Layer (React 18 + Vite, `:5173`)**: Single-page application using `AuthContext` for session state, `SocketContext` for one reusable authenticated Socket.IO connection, `ProtectedRoute` for role-based guards, React Router (`BrowserRouter`, `useParams`, `useNavigate`), and Axios (`withCredentials: true` + `X-CSRF-Token` interceptor).
+2. **Application Layer (Node.js + Express + Socket.IO, `:5001`)**: `http.createServer(app)` hosts both REST endpoints and Socket.IO. Security stack includes `helmet()`, credentialed `cors()`, `express.json({ limit: '50kb' })`, `cookieParser()`, `sanitizeInput`, `verifyCsrf`, `express-rate-limit` (`loginLimiter`, `registerLimiter`), JWT cookie verification (`protect`, `adminOnly`), `express-validator`, `node-cache` directory caching, and centralized `errorHandler`.
+3. **Data Layer (MongoDB + Mongoose)**: Five collections (`users`, `attendances`, `leaves`, `payrolls`, `counters`) using `ObjectId` references, atomic `$inc` counters, and unique compound indexes.
 
 ---
 
@@ -12,48 +12,52 @@ The application follows a decoupled **3-tier MERN architecture**:
 
 ```mermaid
 flowchart TB
-    subgraph Client["Frontend (React + Vite)"]
-        UI["Pages: Login, Register, Admin & Employee Portals"]
-        Ctx["AuthContext (Context API)"]
-        Axios["Axios Instance (withCredentials: true)"]
-        UI --> Ctx --> Axios
+    subgraph Client["Frontend (React 18 + Vite :5173)"]
+        UI["Pages: Login, Register, Admin (6) & Employee (4) Portals"]
+        Ctx["AuthContext + SocketContext"]
+        Axios["Axios Instance (withCredentials + X-CSRF-Token)"]
+        WSClient["socket.io-client (Cookie Auth)"]
+        UI --> Ctx
+        Ctx --> Axios
+        Ctx --> WSClient
     end
 
-    subgraph Server["Backend (Express.js on Node.js)"]
-        Sec["Helmet + CORS + cookieParser"]
-        RL["loginLimiter (express-rate-limit)"]
+    subgraph Server["Backend (Express.js + Socket.IO on Node.js :5001)"]
+        Sec["Helmet + CORS + Body Limit + cookieParser + sanitizeInput + verifyCsrf"]
+        RL["Rate Limiters (loginLimiter / registerLimiter)"]
         MW["Auth Middleware (protect & adminOnly)"]
         Val["express-validator"]
-        Ctrl["Controllers (Auth, Employee, Attendance, Leave, Payroll)"]
+        Ctrl["Controllers (Auth, Employee, Attendance, Leave, Payroll, Health)"]
         Cache["node-cache (Employee Directory)"]
-        Err["Centralized Error Handler"]
+        WSServer["Socket.IO Server (Private user:<id> & role:admin rooms)"]
+        Err["Centralized Error Handler (400/401/403/404/409/429/500)"]
 
         Sec --> RL --> Val --> Ctrl
         Sec --> MW --> Val --> Ctrl
         Ctrl <--> Cache
+        Ctrl --> WSServer
         Ctrl --> Err
     end
 
     subgraph DB["MongoDB / MongoDB Atlas"]
-        U[(Users)]
-        A[(Attendance)]
-        L[(Leaves)]
-        P[(Payroll)]
+        U[(users)]
+        A[(attendances)]
+        L[(leaves)]
+        P[(payrolls)]
+        C[(counters)]
     end
 
-    Axios -- "JSON + HTTP-Only JWT Cookie" --> Sec
+    Axios -- "JSON + HttpOnly JWT & CSRF Cookies" --> Sec
+    WSClient <-- "WebSocket Events (leave:updated, payroll:generated, leave:created)" --> WSServer
     Ctrl <--> U
     Ctrl <--> A
     Ctrl <--> L
     Ctrl <--> P
+    Ctrl <--> C
 ```
 
 ---
 
-## Request Lifecycle
-1. User submits a form on the React frontend (validated on the client first).
-2. Axios sends the request with `withCredentials: true` so the browser automatically includes the HTTP-only `token` cookie.
-3. Express runs `helmet()`, `cors()`, `express.json()`, and `cookieParser()`.
-4. Protected routes run `protect` (verifies JWT cookie and loads `req.user` without password) and Admin routes run `adminOnly` (`403` if not `'admin'`).
-5. `express-validator` validates request bodies/queries.
-6. The controller executes business logic (reading/writing MongoDB or checking `node-cache`) and returns JSON, or passes errors to `errorHandler`.
+## REST vs WebSocket Communication
+- **REST APIs (HTTP)**: Request-response pattern used as the source of truth for all CRUD operations, auth, validation, and database persistence.
+- **Socket.IO (WebSockets)**: Persistent bidirectional channel used solely to push lightweight real-time notifications (`leave:updated`, `payroll:generated`, `leave:created`) after MongoDB writes succeed, prompting the client UI to display a banner and refresh data cleanly.

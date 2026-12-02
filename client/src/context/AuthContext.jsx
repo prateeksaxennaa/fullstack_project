@@ -30,8 +30,10 @@ export function AuthProvider({ children }) {
 
   async function register(name, email, password) {
     const response = await api.post('/auth/register', { name, email, password });
-    setUser(response.data.user);
-    return response.data.user;
+    if (!response.data.pendingApproval && response.data.user) {
+      setUser(response.data.user);
+    }
+    return response.data;
   }
 
   async function logout() {

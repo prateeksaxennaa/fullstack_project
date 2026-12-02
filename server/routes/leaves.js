@@ -2,6 +2,7 @@ const express = require('express');
 const { body } = require('express-validator');
 const {
   applyLeave,
+  cancelLeave,
   getMyLeaves,
   getMyLeaveBalance,
   getAllLeaves,
@@ -28,6 +29,7 @@ router.post(
 );
 router.get('/my', protect, getMyLeaves);
 router.get('/my/balance', protect, getMyLeaveBalance);
+router.delete('/:id', protect, cancelLeave);
 
 // Admin leave routes
 router.get('/', protect, adminOnly, getAllLeaves);

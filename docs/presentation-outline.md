@@ -1,39 +1,29 @@
-# Faculty Presentation & Viva Outline — CS1237 MERN Project
+# Faculty Presentation & Viva Outline — CS1237 MERN Project (10–12 Minutes)
 
-## Suggested 3-Member Presentation Split
-- **Student 1**: Problem Statement, Architecture, HTTP-Only Cookie Authentication, RBAC & Rate Limiting.
-- **Student 2**: Employee Management (CRUD, Search, Filter, Pagination, `node-cache`) & Attendance Management (`Asia/Kolkata` dates, working hours).
-- **Student 3**: Leave Management (Balances, Overlap Check, Approval) & Payroll/Payslips (Snapshots, Unpaid Leave Deductions, PDF Print).
+> **Note:** Final presentation slides PDF inside `docs/` is **pending** creation by the team before final submission.
 
----
-
-## Live Demo Walkthrough (5–7 Minutes)
-1. **Login & Auth Cookie**:
-   - Sign in as Admin (`admin@technova.com` / `Admin@123`).
-   - Show browser DevTools -> Application -> Cookies (`token` is `HttpOnly`, nothing in `localStorage`).
-2. **Employee Directory + Caching (`node-cache`)**:
-   - Open **Employees** -> notice `Cache: MISS` (`X-Cache: MISS` in Network tab).
-   - Refresh / switch back -> notice `Cache: HIT` (`X-Cache: HIT`).
-   - Add a new employee or edit an existing one -> next fetch shows `Cache: MISS` (cache invalidated).
-   - Demonstrate search, department filter, and pagination.
-3. **Employee Portal (Attendance & Leaves)**:
-   - Sign out and sign in as the newly created employee (or `rahul@technova.com` / `Rahul@123`).
-   - Click **Check In**, then **Check Out** on **My Attendance** -> show backend timestamps and working hours.
-   - Open **My Leaves** -> show annual leave balances, apply for an **Unpaid Leave** (or Casual Leave), and show overlap/past-date validation.
-4. **Admin Approval & Payroll Generation**:
-   - Sign in as Admin -> open **Leave Requests** -> approve the employee's leave.
-   - Open **Payroll** -> select the employee and month -> click **Calculate Preview** to show automatic Unpaid Leave day detection and Net Salary preview -> click **Generate Payroll**.
-   - Try generating the same month again -> show duplicate payroll prevention.
-5. **Employee Payslip & Print**:
-   - Sign back in as the employee -> open **My Payslips** -> click **View & Print Payslip** -> click **Print / Save as PDF**.
-6. **Rate Limiting Demo**:
-   - Sign out and submit 5 rapid login attempts -> on the 6th attempt, show HTTP `429` ("Too many login attempts. Please try again later.").
+## 1. Suggested 3-Member Presentation Split (10–12 Minutes Total)
+- **Member 1 (3.5 mins) — Frontend, UI & State Management:** Problem statement, React SPA, React Router (`ProtectedRoute`, `useParams`, `useNavigate`), `AuthContext`, `SocketContext`, responsive retro neo-brutalist CSS, and client-side validation.
+- **Member 2 (3.5 mins) — Backend, Security & Core HR Logic:** Express architecture, REST endpoints, `HttpOnly` JWT cookies, HMAC CSRF protection, RBAC (`protect`, `adminOnly`), MongoDB models & atomic `EMPxxx` `Counter`, Attendance IST logic, Leave balance reservation, and Payroll immutable snapshots.
+- **Member 3 (3.5 mins) — Advanced Features, Testing & Deployment:** `node-cache` (`X-Cache: HIT/MISS`), Socket.IO real-time private rooms, `express-rate-limit`, Jest + Supertest (`76%+` backend coverage), and Atlas/Render/Vercel deployment plan.
+- **Q&A Buffer (1.5 mins):** Viva questions covering architecture, security, and formulas.
 
 ---
 
-## Quick Viva Cheat Sheet
-- **Why HTTP-only cookies instead of `localStorage`?** Browser JavaScript cannot read `HttpOnly` cookies, protecting JWT tokens from XSS theft.
-- **Why soft-delete employees?** Setting `isActive: false` blocks login while preserving attendance, leave, and payroll history.
-- **Why snapshot fields in `Payroll`?** So past payslips keep the exact salary, department, and designation from the month they were issued even if the employee gets promoted later.
-- **How does `node-cache` stay fresh?** Every write (`register`, `createEmployee`, `updateEmployee`, `deactivateEmployee`) calls `clearEmployeeCache()`.
-- **How are employee records isolated?** `/my` routes read `req.user._id` from the verified JWT cookie, and `GET /api/payroll/:id` rejects employees requesting another employee's payslip with `403`.
+## 2. Live Demo Walkthrough
+1. **Authentication & Pending Activation:**
+   - Register a new employee on `/register` -> show `isActive: false` pending notice.
+   - Sign in as Admin (`admin@technova.com`) -> DevTools -> Application -> Cookies (`token` & `csrfSecret` are `HttpOnly`, nothing in `localStorage`).
+2. **Employee Directory + `node-cache` + `useParams`:**
+   - Open **Employees** -> filter **Inactive / Pending** -> click **Activate** -> switch to **Active Only**.
+   - Demonstrate `Cache: MISS` -> reload `Cache: HIT` -> edit employee -> `Cache: MISS`.
+   - Click **View** -> navigate to `/admin/employees/:id` (`useParams` + `useNavigate`).
+3. **Two-Session Real-Time Socket.IO Demo (Admin + Employee):**
+   - Open Employee (`rahul@technova.com`) in an incognito window.
+   - Employee checks in (`My Attendance`) and submits an **Unpaid Leave** (`My Leaves`).
+   - Admin sees live notification banner -> opens **Leave Requests** -> clicks **Approve** -> Employee sees live `leave:updated` banner without refreshing!
+4. **Payroll Generation & Printable Payslip:**
+   - Admin opens **Payroll** -> selects Rahul -> clicks **Calculate Preview** (shows automatic Unpaid Leave deduction) -> clicks **Generate Payroll**.
+   - Employee immediately receives `payroll:generated` banner -> opens **My Payslips** -> **View & Print Payslip** -> **Print / Save as PDF**.
+5. **Rate Limiting Demo:**
+   - Sign out and submit 6 rapid login attempts -> 6th returns HTTP `429`.

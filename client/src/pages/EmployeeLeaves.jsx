@@ -1,26 +1,18 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import api from '../api';
+import ConfirmModal from '../components/ConfirmModal';
+import StatusBadge from '../components/StatusBadge';
+import { useSocket } from '../context/SocketContext';
+import { getKolkataDateString } from '../utils/formatters';
 
 const LEAVE_TYPES = ['Casual Leave', 'Sick Leave', 'Paid Leave', 'Unpaid Leave'];
 
-function getKolkataDateString() {
-  return new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'Asia/Kolkata',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).format(new Date());
-}
-
-function formatStatusLabel(status) {
-  if (!status) return '';
-  return status.charAt(0).toUpperCase() + status.slice(1);
-}
-
 export default function EmployeeLeaves() {
+  const initialYear = Number(getKolkataDateString().slice(0, 4));
+
   const [leaves, setLeaves] = useState([]);
   const [balances, setBalances] = useState(null);
-  const [balanceYear, setBalanceYear] = useState(new Date().getFullYear());
+  const [balanceYear, setBalanceYear] = useState(initialYear);
   const [loading, setLoading] = useState(true);
 
   const [leaveType, setLeaveType] = useState('Casual Leave');
@@ -29,10 +21,14 @@ export default function EmployeeLeaves() {
   const [reason, setReason] = useState('');
 
   const [submitting, setSubmitting] = useState(false);
+  const [cancellingLeave, setCancellingLeave] = useState(null);
+  const [cancelling, setCancelling] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
 
-  async function loadLeaveData() {
+  const { leaveUpdateTick } = useSocket();
+
+  const loadLeaveData = useCallback(async () => {
     try {
       const [historyRes, balanceRes] = await Promise.all([
         api.get('/leaves/my'),
@@ -48,11 +44,11 @@ export default function EmployeeLeaves() {
     } finally {
       setLoading(false);
     }
-  }
+  }, []);
 
   useEffect(() => {
     loadLeaveData();
-  }, []);
+  }, [loadLeaveData, leaveUpdateTick]);
 
   async function handleSubmit(e) {
     e.preventDefault();
@@ -98,6 +94,24 @@ export default function EmployeeLeaves() {
     }
   }
 
+  async function confirmCancelLeave() {
+    if (!cancellingLeave) return;
+    setCancelling(true);
+    setError('');
+    setSuccess('');
+    try {
+      await api.delete(`/leaves/${cancellingLeave._id}`);
+      setSuccess('Pending leave request cancelled.');
+      setCancellingLeave(null);
+      await loadLeaveData();
+    } catch (err) {
+      setError(err.response?.data?.message || 'Failed to cancel leave request.');
+      setCancellingLeave(null);
+    } finally {
+      setCancelling(false);
+    }
+  }
+
   const todayMin = getKolkataDateString();
 
   return (
@@ -106,7 +120,7 @@ export default function EmployeeLeaves() {
         <div>
           <h1 className="page-title">My Leaves</h1>
           <p className="page-subtitle">
-            View {balanceYear} leave balances (demo policy), apply for leave, and track status.
+            View {balanceYear} leave balances (demo policy, calendar days), apply for leave, and track status.
           </p>
         </div>
       </div>
@@ -119,11 +133,11 @@ export default function EmployeeLeaves() {
           const info = balances?.[type];
           return (
             <div className="stat-card" key={type}>
-              <div className="stat-label">{type} Remaining</div>
+              <div className="stat-label">{type} Available</div>
               <div className="stat-value">{info ? info.remaining : '—'}</div>
               <div className="stat-note">
                 {info
-                  ? `${info.used} used of ${info.allowance} days (${balanceYear})`
+                  ? `${info.used} approved · ${info.pending || 0} pending · ${info.allowance} total (${balanceYear})`
                   : 'Loading balance...'}
               </div>
             </div>
@@ -132,125 +146,140 @@ export default function EmployeeLeaves() {
       </div>
 
       <div className="split-grid">
-      <div className="card">
-        <h2 className="section-heading">Apply for Leave</h2>
-        <form onSubmit={handleSubmit} noValidate>
-          <div className="form-grid">
-            <div className="form-group">
-              <label className="form-label" htmlFor="leave-type">
-                Leave Type
-              </label>
-              <select
-                id="leave-type"
-                className="form-control"
-                value={leaveType}
-                onChange={(e) => setLeaveType(e.target.value)}
-              >
-                {LEAVE_TYPES.map((type) => (
-                  <option key={type} value={type}>
-                    {type}
-                  </option>
-                ))}
-              </select>
+        <div className="card">
+          <h2 className="section-heading">Apply for Leave</h2>
+          <form onSubmit={handleSubmit} noValidate>
+            <div className="form-grid">
+              <div className="form-group">
+                <label className="form-label" htmlFor="leave-type">
+                  Leave Type
+                </label>
+                <select
+                  id="leave-type"
+                  className="form-control"
+                  value={leaveType}
+                  onChange={(e) => setLeaveType(e.target.value)}
+                >
+                  {LEAVE_TYPES.map((type) => (
+                    <option key={type} value={type}>
+                      {type}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="form-group">
+                <label className="form-label" htmlFor="start-date">
+                  Start Date
+                </label>
+                <input
+                  id="start-date"
+                  type="date"
+                  min={todayMin}
+                  className="form-control"
+                  value={startDate}
+                  onChange={(e) => setStartDate(e.target.value)}
+                />
+              </div>
+
+              <div className="form-group">
+                <label className="form-label" htmlFor="end-date">
+                  End Date
+                </label>
+                <input
+                  id="end-date"
+                  type="date"
+                  min={startDate || todayMin}
+                  className="form-control"
+                  value={endDate}
+                  onChange={(e) => setEndDate(e.target.value)}
+                />
+              </div>
+
+              <div className="form-group full-width">
+                <label className="form-label" htmlFor="leave-reason">
+                  Reason
+                </label>
+                <textarea
+                  id="leave-reason"
+                  rows="3"
+                  className="form-control"
+                  value={reason}
+                  onChange={(e) => setReason(e.target.value)}
+                  placeholder="Briefly state the reason for leave"
+                />
+              </div>
             </div>
 
-            <div className="form-group">
-              <label className="form-label" htmlFor="start-date">
-                Start Date
-              </label>
-              <input
-                id="start-date"
-                type="date"
-                min={todayMin}
-                className="form-control"
-                value={startDate}
-                onChange={(e) => setStartDate(e.target.value)}
-              />
-            </div>
+            <button type="submit" className="btn btn-primary" disabled={submitting}>
+              {submitting ? 'Submitting...' : 'Submit Request'}
+            </button>
+          </form>
+        </div>
 
-            <div className="form-group">
-              <label className="form-label" htmlFor="end-date">
-                End Date
-              </label>
-              <input
-                id="end-date"
-                type="date"
-                min={startDate || todayMin}
-                className="form-control"
-                value={endDate}
-                onChange={(e) => setEndDate(e.target.value)}
-              />
-            </div>
-
-            <div className="form-group full-width">
-              <label className="form-label" htmlFor="leave-reason">
-                Reason
-              </label>
-              <textarea
-                id="leave-reason"
-                rows="3"
-                className="form-control"
-                value={reason}
-                onChange={(e) => setReason(e.target.value)}
-                placeholder="Briefly state the reason for leave"
-              />
-            </div>
-          </div>
-
-          <button type="submit" className="btn btn-primary" disabled={submitting}>
-            {submitting ? 'Submitting...' : 'Submit Request'}
-          </button>
-        </form>
-      </div>
-
-      <div className="card">
-        <h2 className="section-heading">Leave History</h2>
-        {loading ? (
-          <div className="loading-state">Loading your leave applications...</div>
-        ) : leaves.length === 0 ? (
-          <div className="empty-state">You have not applied for any leave yet.</div>
-        ) : (
-          <div className="table-wrap">
-            <table className="data-table">
-              <thead>
-                <tr>
-                  <th>Leave Type</th>
-                  <th>Start Date</th>
-                  <th>End Date</th>
-                  <th>Days</th>
-                  <th>Reason</th>
-                  <th>Status</th>
-                </tr>
-              </thead>
-              <tbody>
-                {leaves.map((leave) => (
-                  <tr key={leave._id}>
-                    <td>{leave.leaveType}</td>
-                    <td>{leave.startDate}</td>
-                    <td>{leave.endDate}</td>
-                    <td>{leave.days}</td>
-                    <td>{leave.reason}</td>
-                    <td>
-                      <span
-                        className={`badge ${
-                          leave.status === 'approved'
-                            ? 'badge-success'
-                            : leave.status === 'rejected'
-                            ? 'badge-danger'
-                            : 'badge-warning'
-                        }`}
-                      >
-                        {formatStatusLabel(leave.status)}
-                      </span>
-                    </td>
+        <div className="card">
+          <h2 className="section-heading">Leave History</h2>
+          {loading ? (
+            <div className="loading-state">Loading your leave applications...</div>
+          ) : leaves.length === 0 ? (
+            <div className="empty-state">You have not applied for any leave yet.</div>
+          ) : (
+            <div className="table-wrap">
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th>Leave Type</th>
+                    <th>Start Date</th>
+                    <th>End Date</th>
+                    <th>Days</th>
+                    <th>Reason</th>
+                    <th>Status</th>
+                    <th>Action</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
+                </thead>
+                <tbody>
+                  {leaves.map((leave) => (
+                    <tr key={leave._id}>
+                      <td>{leave.leaveType}</td>
+                      <td>{leave.startDate}</td>
+                      <td>{leave.endDate}</td>
+                      <td>{leave.days}</td>
+                      <td>{leave.reason}</td>
+                      <td>
+                        <StatusBadge status={leave.status} />
+                      </td>
+                      <td>
+                        {leave.status === 'pending' ? (
+                          <button
+                            type="button"
+                            className="btn btn-danger btn-sm"
+                            onClick={() => setCancellingLeave(leave)}
+                          >
+                            Cancel
+                          </button>
+                        ) : (
+                          <span style={{ color: '#777777', fontSize: '12px' }}>—</span>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
       </div>
-      </div>
+
+      {cancellingLeave && (
+        <ConfirmModal
+          title="Cancel Leave Request"
+          message={`Cancel your pending ${cancellingLeave.leaveType} request (${cancellingLeave.startDate} to ${cancellingLeave.endDate})?`}
+          confirmLabel="Cancel Leave"
+          onConfirm={confirmCancelLeave}
+          onCancel={() => setCancellingLeave(null)}
+          loading={cancelling}
+        />
+      )}
     </div>
   );
 }

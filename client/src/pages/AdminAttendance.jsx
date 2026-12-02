@@ -1,24 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import api from '../api';
+import Pagination from '../components/Pagination';
+import StatusBadge from '../components/StatusBadge';
+import { formatTime, getWorkingHoursLabel } from '../utils/formatters';
 
 const PAGE_SIZE = 10;
-
-function formatTime(value) {
-  if (!value) return '—';
-  return new Date(value).toLocaleTimeString([], {
-    hour: '2-digit',
-    minute: '2-digit',
-    timeZone: 'Asia/Kolkata',
-  });
-}
-
-function getWorkingHoursLabel(record) {
-  if (record.workingHours) return record.workingHours;
-  if (!record.checkOut) return 'In Progress';
-  const diffMs = new Date(record.checkOut).getTime() - new Date(record.checkIn).getTime();
-  const totalMinutes = Math.max(0, Math.floor(diffMs / 60000));
-  return `${Math.floor(totalMinutes / 60)}h ${totalMinutes % 60}m`;
-}
 
 export default function AdminAttendance() {
   const [records, setRecords] = useState([]);
@@ -65,6 +51,10 @@ export default function AdminAttendance() {
     setSearch(e.target.value);
     setPage(1);
   }
+
+  const handlePageChange = useCallback((nextPage) => {
+    setPage(nextPage);
+  }, []);
 
   return (
     <div>
@@ -143,20 +133,19 @@ export default function AdminAttendance() {
                 <tbody>
                   {records.map((record) => (
                     <tr key={record._id}>
-                      <td><strong>{record.employeeId?.employeeId || '—'}</strong></td>
+                      <td>
+                        <strong>{record.employeeId?.employeeId || '—'}</strong>
+                      </td>
                       <td>{record.employeeId?.name || 'Employee'}</td>
                       <td>{record.date}</td>
                       <td>{formatTime(record.checkIn)}</td>
                       <td>{formatTime(record.checkOut)}</td>
                       <td>{getWorkingHoursLabel(record)}</td>
                       <td>
-                        <span
-                          className={`badge ${
-                            record.checkOut ? 'badge-success' : 'badge-warning'
-                          }`}
-                        >
-                          {record.checkOut ? 'Completed' : 'Checked In'}
-                        </span>
+                        <StatusBadge
+                          status={record.checkOut ? 'completed' : 'checked in'}
+                          label={record.checkOut ? 'Completed' : 'Checked In'}
+                        />
                       </td>
                     </tr>
                   ))}
@@ -164,40 +153,13 @@ export default function AdminAttendance() {
               </table>
             </div>
 
-            <div
-              style={{
-                display: 'flex',
-                justifyContent: 'space-between',
-                alignItems: 'center',
-                gap: '12px',
-                marginTop: '18px',
-                paddingTop: '14px',
-                borderTop: '1px solid #E8E8E3',
-                flexWrap: 'wrap',
-              }}
-            >
-              <div style={{ fontSize: '13px', color: '#777777' }}>
-                Page {page} of {totalPages} · {total} attendance record{total === 1 ? '' : 's'}
-              </div>
-              <div className="table-actions">
-                <button
-                  type="button"
-                  className="btn btn-secondary btn-sm"
-                  disabled={page <= 1}
-                  onClick={() => setPage(page - 1)}
-                >
-                  Previous
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-secondary btn-sm"
-                  disabled={page >= totalPages}
-                  onClick={() => setPage(page + 1)}
-                >
-                  Next
-                </button>
-              </div>
-            </div>
+            <Pagination
+              page={page}
+              totalPages={totalPages}
+              total={total}
+              itemLabel="attendance record"
+              onPageChange={handlePageChange}
+            />
           </>
         )}
       </div>

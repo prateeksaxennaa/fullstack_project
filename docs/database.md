@@ -1,12 +1,13 @@
 # Database Design — TechNova Payroll & HR Management System
 
 ## Collections Overview
-The system uses **four MongoDB collections** managed via Mongoose schemas:
+The system uses **four core HR collections** plus **one atomic sequence counter collection** managed via Mongoose schemas:
 
-1. **Users (`users`)**: Stores both `admin` and `employee` accounts, job info, current salary structure (`basicSalary`, `hra`, `otherAllowance`), and soft-deactivation flag (`isActive`).
-2. **Attendance (`attendances`)**: Stores one check-in/check-out document per employee per `Asia/Kolkata` calendar date (`YYYY-MM-DD`).
-3. **Leaves (`leaves`)**: Stores leave requests (`startDate`, `endDate`, backend-calculated `days`, `status`, `reviewedBy`, `reviewedAt`).
-4. **Payroll (`payrolls`)**: Stores immutable monthly salary calculation snapshots (`employeeName`, `employeeDepartment`, `employeeDesignation`, earnings, unpaid leave deduction, net pay, `createdBy`).
+1. **`users` (`User`)**: Stores `admin` and `employee` accounts, sequential `employeeId`, job metadata, salary structure (`basicSalary`, `hra`, `otherAllowance`), and soft-activation status (`isActive`).
+2. **`attendances` (`Attendance`)**: Stores one daily check-in/check-out document per employee per `Asia/Kolkata` calendar date (`YYYY-MM-DD`).
+3. **`leaves` (`Leave`)**: Stores leave requests (`startDate`, `endDate`, backend-calculated `days`, `status`: `pending | approved | rejected | cancelled`, `reviewedBy`, `reviewedAt`).
+4. **`payrolls` (`Payroll`)**: Stores immutable monthly salary calculation snapshots (`employeeName`, `employeeDepartment`, `employeeDesignation`, earnings, unpaid leave deduction, `netSalary` `>= 0`, `createdBy`).
+5. **`counters` (`Counter`)**: Stores atomic sequence counters (`_id: 'employeeId'`, `seq`) incremented via `findOneAndUpdate(..., { $inc: { seq: 1 } })` to prevent duplicate `EMPxxx` IDs under concurrent writes.
 
 ---
 
@@ -56,7 +57,7 @@ erDiagram
         string endDate "YYYY-MM-DD"
         number days
         string reason
-        string status "pending | approved | rejected"
+        string status "pending | approved | rejected | cancelled"
         ObjectId reviewedBy FK
         date reviewedAt
         date createdAt
@@ -80,16 +81,22 @@ erDiagram
         number unpaidLeaveDeduction
         number otherDeductions
         number grossSalary
-        number netSalary
+        number netSalary "min 0"
         ObjectId createdBy FK
         date createdAt
         date updatedAt
+    }
+
+    COUNTERS {
+        string _id PK "employeeId"
+        number seq
     }
 ```
 
 ---
 
-## Indexes & Data Integrity Rules
-- **`Users`**: Unique indexes on `email` and `employeeId`. Deactivation sets `isActive: false` instead of deleting the user so all historical references remain intact.
-- **`Attendance`**: Unique compound index `{ employeeId: 1, date: 1 }` prevents duplicate check-ins on the same day.
-- **`Payroll`**: Unique compound index `{ employeeId: 1, month: 1, year: 1 }` prevents duplicate monthly payroll generation. Snapshot fields ensure editing an employee's current salary or department never alters historical payslips.
+## Indexes & Domain Integrity Restrictions
+- **`users`**: Unique indexes on `email` and `employeeId`. Soft deactivation (`isActive: false`) preserves historical references; hard deletes are intentionally omitted.
+- **`attendances`**: Unique compound index `{ employeeId: 1, date: 1 }` prevents duplicate daily check-ins. Employees cannot edit or delete past attendance logs.
+- **`leaves`**: Compound indexes `{ employeeId: 1, status: 1 }` and `{ status: 1, createdAt: -1 }` speed employee balance lookups and Admin review queues. Only `pending` leaves can be cancelled or reviewed.
+- **`payrolls`**: Unique compound index `{ employeeId: 1, month: 1, year: 1 }` prevents duplicate monthly payroll runs. Snapshots are immutable once generated to preserve audit integrity.

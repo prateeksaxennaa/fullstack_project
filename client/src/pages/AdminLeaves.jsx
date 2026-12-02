@@ -1,17 +1,16 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import api from '../api';
 import ConfirmModal from '../components/ConfirmModal';
+import Pagination from '../components/Pagination';
+import StatusBadge from '../components/StatusBadge';
+import { useSocket } from '../context/SocketContext';
 
 const PAGE_SIZE = 10;
-
-function formatStatusLabel(status) {
-  if (!status) return '';
-  return status.charAt(0).toUpperCase() + status.slice(1);
-}
 
 export default function AdminLeaves() {
   const [leaves, setLeaves] = useState([]);
   const [statusFilter, setStatusFilter] = useState('all');
+  const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
   const [total, setTotal] = useState(0);
   const [totalPages, setTotalPages] = useState(1);
@@ -23,37 +22,54 @@ export default function AdminLeaves() {
   const [pendingAction, setPendingAction] = useState(null);
   const [updating, setUpdating] = useState(false);
 
-  async function loadLeaves(targetPage = page, targetStatus = statusFilter) {
-    setLoading(true);
-    setError('');
-    try {
-      const params = new URLSearchParams();
-      params.set('page', String(targetPage));
-      params.set('limit', String(PAGE_SIZE));
-      if (targetStatus !== 'all') {
-        params.set('status', targetStatus);
-      }
+  const { leaveUpdateTick } = useSocket();
 
-      const response = await api.get(`/leaves?${params.toString()}`);
-      setLeaves(response.data.leaves || []);
-      setTotal(response.data.total || 0);
-      setPage(response.data.page || 1);
-      setTotalPages(response.data.totalPages || 1);
-    } catch (err) {
-      setError(err.response?.data?.message || 'Failed to load leave requests.');
-    } finally {
-      setLoading(false);
-    }
-  }
+  const loadLeaves = useCallback(
+    async (targetPage = page, targetStatus = statusFilter, targetSearch = search) => {
+      setLoading(true);
+      setError('');
+      try {
+        const params = new URLSearchParams();
+        params.set('page', String(targetPage));
+        params.set('limit', String(PAGE_SIZE));
+        if (targetStatus !== 'all') {
+          params.set('status', targetStatus);
+        }
+        if (targetSearch.trim()) {
+          params.set('search', targetSearch.trim());
+        }
+
+        const response = await api.get(`/leaves?${params.toString()}`);
+        setLeaves(response.data.leaves || []);
+        setTotal(response.data.total || 0);
+        setPage(response.data.page || 1);
+        setTotalPages(response.data.totalPages || 1);
+      } catch (err) {
+        setError(err.response?.data?.message || 'Failed to load leave requests.');
+      } finally {
+        setLoading(false);
+      }
+    },
+    [page, statusFilter, search]
+  );
 
   useEffect(() => {
-    loadLeaves(page, statusFilter);
-  }, [page, statusFilter]);
+    loadLeaves(page, statusFilter, search);
+  }, [page, statusFilter, search, leaveUpdateTick, loadLeaves]);
 
   function handleFilterChange(e) {
     setStatusFilter(e.target.value);
     setPage(1);
   }
+
+  function handleSearchChange(e) {
+    setSearch(e.target.value);
+    setPage(1);
+  }
+
+  const handlePageChange = useCallback((nextPage) => {
+    setPage(nextPage);
+  }, []);
 
   async function confirmStatusUpdate() {
     if (!pendingAction) return;
@@ -69,7 +85,7 @@ export default function AdminLeaves() {
         `Leave request for ${pendingAction.leave.employeeId?.name || 'employee'} ${pendingAction.status}.`
       );
       setPendingAction(null);
-      await loadLeaves(page, statusFilter);
+      await loadLeaves(page, statusFilter, search);
     } catch (err) {
       setError(err.response?.data?.message || 'Failed to update leave request.');
       setPendingAction(null);
@@ -92,6 +108,20 @@ export default function AdminLeaves() {
 
       <div className="card">
         <div className="filter-bar">
+          <div className="form-group" style={{ marginBottom: 0, flex: '1 1 240px' }}>
+            <label className="form-label" htmlFor="leave-search">
+              Search Employee
+            </label>
+            <input
+              id="leave-search"
+              type="text"
+              className="form-control"
+              value={search}
+              onChange={handleSearchChange}
+              placeholder="Search by employee name or ID"
+            />
+          </div>
+
           <div className="form-group" style={{ marginBottom: 0, minWidth: '200px' }}>
             <label className="form-label" htmlFor="leave-status-filter">
               Filter by Status
@@ -106,6 +136,7 @@ export default function AdminLeaves() {
               <option value="pending">Pending</option>
               <option value="approved">Approved</option>
               <option value="rejected">Rejected</option>
+              <option value="cancelled">Cancelled</option>
             </select>
           </div>
         </div>
@@ -134,7 +165,9 @@ export default function AdminLeaves() {
                 <tbody>
                   {leaves.map((leave) => (
                     <tr key={leave._id}>
-                      <td><strong>{leave.employeeId?.name || 'Employee'}</strong></td>
+                      <td>
+                        <strong>{leave.employeeId?.name || 'Employee'}</strong>
+                      </td>
                       <td>{leave.employeeId?.employeeId || '—'}</td>
                       <td>{leave.leaveType}</td>
                       <td>{leave.startDate}</td>
@@ -142,17 +175,7 @@ export default function AdminLeaves() {
                       <td>{leave.days}</td>
                       <td>{leave.reason}</td>
                       <td>
-                        <span
-                          className={`badge ${
-                            leave.status === 'approved'
-                              ? 'badge-success'
-                              : leave.status === 'rejected'
-                              ? 'badge-danger'
-                              : 'badge-warning'
-                          }`}
-                        >
-                          {formatStatusLabel(leave.status)}
-                        </span>
+                        <StatusBadge status={leave.status} />
                       </td>
                       <td>
                         {leave.status === 'pending' ? (
@@ -173,7 +196,9 @@ export default function AdminLeaves() {
                             </button>
                           </div>
                         ) : (
-                          <span style={{ color: '#777777', fontSize: '12px' }}>Reviewed</span>
+                          <span style={{ color: '#777777', fontSize: '12px' }}>
+                            {leave.status === 'cancelled' ? 'Cancelled' : 'Reviewed'}
+                          </span>
                         )}
                       </td>
                     </tr>
@@ -182,47 +207,22 @@ export default function AdminLeaves() {
               </table>
             </div>
 
-            <div
-              style={{
-                display: 'flex',
-                justifyContent: 'space-between',
-                alignItems: 'center',
-                gap: '12px',
-                marginTop: '18px',
-                paddingTop: '14px',
-                borderTop: '1px solid #E8E8E3',
-                flexWrap: 'wrap',
-              }}
-            >
-              <div style={{ fontSize: '13px', color: '#777777' }}>
-                Page {page} of {totalPages} · {total} leave request{total === 1 ? '' : 's'}
-              </div>
-              <div className="table-actions">
-                <button
-                  type="button"
-                  className="btn btn-secondary btn-sm"
-                  disabled={page <= 1}
-                  onClick={() => setPage(page - 1)}
-                >
-                  Previous
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-secondary btn-sm"
-                  disabled={page >= totalPages}
-                  onClick={() => setPage(page + 1)}
-                >
-                  Next
-                </button>
-              </div>
-            </div>
+            <Pagination
+              page={page}
+              totalPages={totalPages}
+              total={total}
+              itemLabel="leave request"
+              onPageChange={handlePageChange}
+            />
           </>
         )}
       </div>
 
       {pendingAction && (
         <ConfirmModal
-          title={pendingAction.status === 'approved' ? 'Approve Leave Request' : 'Reject Leave Request'}
+          title={
+            pendingAction.status === 'approved' ? 'Approve Leave Request' : 'Reject Leave Request'
+          }
           message={`Are you sure you want to mark ${
             pendingAction.leave.employeeId?.name || 'this employee'
           }'s ${pendingAction.leave.leaveType} request (${pendingAction.leave.days} day${

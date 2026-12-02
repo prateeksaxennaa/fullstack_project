@@ -3,10 +3,10 @@ const mongoose = require('mongoose');
 const { validationResult } = require('express-validator');
 const User = require('../models/User');
 const { employeeCache, clearEmployeeCache } = require('../config/cache');
-
-function escapeRegex(text) {
-  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-}
+const { generateEmployeeId } = require('../utils/idGenerator');
+const { escapeRegex } = require('../utils/regexUtils');
+const { getPaginationParams } = require('../utils/dateUtils');
+const { disconnectUserSockets } = require('../config/socket');
 
 function formatSafeEmployee(user) {
   const obj = user.toObject ? user.toObject() : { ...user };
@@ -14,32 +14,14 @@ function formatSafeEmployee(user) {
   return obj;
 }
 
-// Generate sequential Employee IDs like EMP001, EMP002, EMP003
-async function generateEmployeeId() {
-  const users = await User.find({}, 'employeeId');
-  let maxNumber = 0;
-
-  for (const user of users) {
-    const match = /^EMP(\d+)$/i.exec(user.employeeId || '');
-    if (match) {
-      const num = parseInt(match[1], 10);
-      if (num > maxNumber) {
-        maxNumber = num;
-      }
-    }
-  }
-
-  return `EMP${String(maxNumber + 1).padStart(3, '0')}`;
-}
-
-// GET /api/employees - List active employees with search, department filter, and pagination
+// GET /api/employees - List employees with search, department, status filter, and pagination
 async function getEmployees(req, res, next) {
   try {
-    const { search = '', department = '' } = req.query;
-    const page = Math.max(1, parseInt(req.query.page, 10) || 1);
-    const limit = Math.min(100, Math.max(1, parseInt(req.query.limit, 10) || 5));
+    const { search = '', department = '', status = 'active' } = req.query;
+    const normalizedStatus = ['active', 'inactive', 'all'].includes(status) ? status : 'active';
+    const { page, limit } = getPaginationParams(req.query, 5, 100);
 
-    const cacheKey = `employees:${search.trim().toLowerCase()}:${
+    const cacheKey = `employees:${normalizedStatus}:${search.trim().toLowerCase()}:${
       department.trim() || 'All'
     }:${page}:${limit}`;
     const cachedData = employeeCache.get(cacheKey);
@@ -49,7 +31,12 @@ async function getEmployees(req, res, next) {
       return res.json(cachedData);
     }
 
-    const filter = { role: 'employee', isActive: true };
+    const filter = { role: 'employee' };
+    if (normalizedStatus === 'active') {
+      filter.isActive = true;
+    } else if (normalizedStatus === 'inactive') {
+      filter.isActive = false;
+    }
 
     if (search.trim()) {
       const regex = new RegExp(escapeRegex(search.trim()), 'i');
@@ -70,10 +57,7 @@ async function getEmployees(req, res, next) {
       .skip((safePage - 1) * limit)
       .limit(limit);
 
-    const departments = await User.distinct('department', {
-      role: 'employee',
-      isActive: true,
-    });
+    const departments = await User.distinct('department', { role: 'employee' });
 
     const responsePayload = {
       employees,
@@ -81,12 +65,34 @@ async function getEmployees(req, res, next) {
       page: safePage,
       limit,
       totalPages,
+      status: normalizedStatus,
       departments: departments.filter(Boolean).sort(),
     };
 
     employeeCache.set(cacheKey, responsePayload);
     res.set('X-Cache', 'MISS');
     res.json(responsePayload);
+  } catch (error) {
+    next(error);
+  }
+}
+
+// GET /api/employees/options - Lightweight active employee list for Payroll selector
+async function getEmployeeOptions(req, res, next) {
+  try {
+    const search = (req.query.search || '').trim();
+    const filter = { role: 'employee', isActive: true };
+
+    if (search) {
+      const regex = new RegExp(escapeRegex(search), 'i');
+      filter.$or = [{ name: regex }, { employeeId: regex }, { department: regex }];
+    }
+
+    const employees = await User.find(filter)
+      .select('name employeeId department designation basicSalary hra otherAllowance isActive')
+      .sort({ employeeId: 1 });
+
+    res.json({ employees });
   } catch (error) {
     next(error);
   }
@@ -113,7 +119,7 @@ async function getEmployeeById(req, res, next) {
   }
 }
 
-// POST /api/employees - Create a new employee account
+// POST /api/employees - Create a new active employee account
 async function createEmployee(req, res, next) {
   try {
     const errors = validationResult(req);
@@ -136,7 +142,7 @@ async function createEmployee(req, res, next) {
     const normalizedEmail = email.trim().toLowerCase();
     const existing = await User.findOne({ email: normalizedEmail });
     if (existing) {
-      return res.status(400).json({ message: 'An account with this email already exists.' });
+      return res.status(409).json({ message: 'An account with this email already exists.' });
     }
 
     const hashedPassword = await bcrypt.hash(password, 10);
@@ -200,7 +206,7 @@ async function updateEmployee(req, res, next) {
     });
 
     if (duplicateEmail) {
-      return res.status(400).json({ message: 'Another account already uses this email.' });
+      return res.status(409).json({ message: 'Another account already uses this email.' });
     }
 
     employee.name = name.trim();
@@ -212,7 +218,6 @@ async function updateEmployee(req, res, next) {
     employee.hra = Number(hra);
     employee.otherAllowance = Number(otherAllowance);
 
-    // Only hash and update password when Admin explicitly provides a new one
     if (password && password.trim().length > 0) {
       if (password.trim().length < 6) {
         return res.status(400).json({
@@ -245,6 +250,7 @@ async function deactivateEmployee(req, res, next) {
     employee.isActive = false;
     await employee.save();
     clearEmployeeCache();
+    disconnectUserSockets(employee._id);
 
     res.json({
       message: 'Employee deactivated successfully.',
@@ -255,10 +261,37 @@ async function deactivateEmployee(req, res, next) {
   }
 }
 
+// PUT /api/employees/:id/activate - Activate or reactivate an employee account
+async function activateEmployee(req, res, next) {
+  try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return res.status(400).json({ message: 'Invalid employee ID.' });
+    }
+
+    const employee = await User.findOne({ _id: req.params.id, role: 'employee' });
+    if (!employee) {
+      return res.status(404).json({ message: 'Employee not found.' });
+    }
+
+    employee.isActive = true;
+    await employee.save();
+    clearEmployeeCache();
+
+    res.json({
+      message: 'Employee activated successfully.',
+      employee: formatSafeEmployee(employee),
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+
 module.exports = {
   getEmployees,
+  getEmployeeOptions,
   getEmployeeById,
   createEmployee,
   updateEmployee,
   deactivateEmployee,
+  activateEmployee,
 };

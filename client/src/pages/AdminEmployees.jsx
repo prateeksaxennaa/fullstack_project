@@ -1,7 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import api from '../api';
 import ConfirmModal from '../components/ConfirmModal';
-import { formatCurrency } from '../components/PayslipModal';
+import Pagination from '../components/Pagination';
+import StatusBadge from '../components/StatusBadge';
 
 const INITIAL_FORM = {
   name: '',
@@ -22,6 +24,7 @@ export default function AdminEmployees() {
   const [departments, setDepartments] = useState([]);
   const [search, setSearch] = useState('');
   const [departmentFilter, setDepartmentFilter] = useState('All');
+  const [statusFilter, setStatusFilter] = useState('active');
   const [page, setPage] = useState(1);
   const [total, setTotal] = useState(0);
   const [totalPages, setTotalPages] = useState(1);
@@ -37,43 +40,51 @@ export default function AdminEmployees() {
   const [formError, setFormError] = useState('');
   const [saving, setSaving] = useState(false);
 
-  const [viewingEmployee, setViewingEmployee] = useState(null);
-  const [loadingDetails, setLoadingDetails] = useState(false);
+  const [statusActionEmployee, setStatusActionEmployee] = useState(null);
+  const [updatingStatus, setUpdatingStatus] = useState(false);
 
-  const [deactivatingEmployee, setDeactivatingEmployee] = useState(null);
-  const [deactivating, setDeactivating] = useState(false);
+  const navigate = useNavigate();
 
-  async function loadEmployees(targetPage = page, targetSearch = search, targetDept = departmentFilter) {
-    setLoading(true);
-    setError('');
-    try {
-      const params = new URLSearchParams();
-      params.set('page', String(targetPage));
-      params.set('limit', String(PAGE_SIZE));
-      if (targetSearch.trim()) {
-        params.set('search', targetSearch.trim());
+  const loadEmployees = useCallback(
+    async (
+      targetPage = page,
+      targetSearch = search,
+      targetDept = departmentFilter,
+      targetStatus = statusFilter
+    ) => {
+      setLoading(true);
+      setError('');
+      try {
+        const params = new URLSearchParams();
+        params.set('page', String(targetPage));
+        params.set('limit', String(PAGE_SIZE));
+        params.set('status', targetStatus);
+        if (targetSearch.trim()) {
+          params.set('search', targetSearch.trim());
+        }
+        if (targetDept && targetDept !== 'All') {
+          params.set('department', targetDept);
+        }
+
+        const response = await api.get(`/employees?${params.toString()}`);
+        setEmployees(response.data.employees || []);
+        setTotal(response.data.total || 0);
+        setPage(response.data.page || 1);
+        setTotalPages(response.data.totalPages || 1);
+        setDepartments(response.data.departments || []);
+        setCacheStatus(response.headers?.['x-cache'] || '');
+      } catch (err) {
+        setError(err.response?.data?.message || 'Failed to load employees.');
+      } finally {
+        setLoading(false);
       }
-      if (targetDept && targetDept !== 'All') {
-        params.set('department', targetDept);
-      }
-
-      const response = await api.get(`/employees?${params.toString()}`);
-      setEmployees(response.data.employees || []);
-      setTotal(response.data.total || 0);
-      setPage(response.data.page || 1);
-      setTotalPages(response.data.totalPages || 1);
-      setDepartments(response.data.departments || []);
-      setCacheStatus(response.headers?.['x-cache'] || '');
-    } catch (err) {
-      setError(err.response?.data?.message || 'Failed to load employees.');
-    } finally {
-      setLoading(false);
-    }
-  }
+    },
+    [page, search, departmentFilter, statusFilter]
+  );
 
   useEffect(() => {
-    loadEmployees(page, search, departmentFilter);
-  }, [page, search, departmentFilter]);
+    loadEmployees(page, search, departmentFilter, statusFilter);
+  }, [page, search, departmentFilter, statusFilter, loadEmployees]);
 
   function handleSearchChange(e) {
     setSearch(e.target.value);
@@ -84,6 +95,15 @@ export default function AdminEmployees() {
     setDepartmentFilter(e.target.value);
     setPage(1);
   }
+
+  function handleStatusChange(e) {
+    setStatusFilter(e.target.value);
+    setPage(1);
+  }
+
+  const handlePageChange = useCallback((nextPage) => {
+    setPage(nextPage);
+  }, []);
 
   function openAddModal() {
     setEditingId(null);
@@ -107,19 +127,6 @@ export default function AdminEmployees() {
     });
     setFormError('');
     setShowFormModal(true);
-  }
-
-  async function openViewModal(employeeId) {
-    setLoadingDetails(true);
-    setError('');
-    try {
-      const response = await api.get(`/employees/${employeeId}`);
-      setViewingEmployee(response.data);
-    } catch (err) {
-      setError(err.response?.data?.message || 'Failed to load employee details.');
-    } finally {
-      setLoadingDetails(false);
-    }
   }
 
   function handleFieldChange(e) {
@@ -188,13 +195,13 @@ export default function AdminEmployees() {
         await api.put(`/employees/${editingId}`, payload);
         setSuccess('Employee details updated.');
         setShowFormModal(false);
-        await loadEmployees(page, search, departmentFilter);
+        await loadEmployees(page, search, departmentFilter, statusFilter);
       } else {
         await api.post('/employees', formData);
         setSuccess('New employee added successfully.');
         setShowFormModal(false);
         setPage(1);
-        await loadEmployees(1, search, departmentFilter);
+        await loadEmployees(1, search, departmentFilter, statusFilter);
       }
     } catch (err) {
       setFormError(err.response?.data?.message || 'Failed to save employee.');
@@ -203,21 +210,29 @@ export default function AdminEmployees() {
     }
   }
 
-  async function confirmDeactivate() {
-    if (!deactivatingEmployee) return;
-    setDeactivating(true);
+  async function confirmStatusChange() {
+    if (!statusActionEmployee) return;
+    setUpdatingStatus(true);
     setError('');
     setSuccess('');
 
+    const { employee, action } = statusActionEmployee;
+
     try {
-      await api.delete(`/employees/${deactivatingEmployee._id}`);
-      setSuccess(`${deactivatingEmployee.name} has been deactivated.`);
-      setDeactivatingEmployee(null);
-      await loadEmployees(page, search, departmentFilter);
+      if (action === 'deactivate') {
+        await api.delete(`/employees/${employee._id}`);
+        setSuccess(`${employee.name} has been deactivated.`);
+      } else {
+        await api.put(`/employees/${employee._id}/activate`);
+        setSuccess(`${employee.name} has been activated.`);
+      }
+      setStatusActionEmployee(null);
+      await loadEmployees(page, search, departmentFilter, statusFilter);
     } catch (err) {
-      setError(err.response?.data?.message || 'Failed to deactivate employee.');
+      setError(err.response?.data?.message || `Failed to ${action} employee.`);
+      setStatusActionEmployee(null);
     } finally {
-      setDeactivating(false);
+      setUpdatingStatus(false);
     }
   }
 
@@ -226,7 +241,7 @@ export default function AdminEmployees() {
       <div className="page-header">
         <div>
           <h1 className="page-title">Employees</h1>
-          <p className="page-subtitle">Manage employee directory, roles, and salary structures.</p>
+          <p className="page-subtitle">Manage employee directory, roles, activations, and salary structures.</p>
         </div>
         <button type="button" className="btn btn-primary" onClick={openAddModal}>
           Add Employee
@@ -252,7 +267,7 @@ export default function AdminEmployees() {
             />
           </div>
 
-          <div className="form-group" style={{ marginBottom: 0, minWidth: '200px' }}>
+          <div className="form-group" style={{ marginBottom: 0, minWidth: '180px' }}>
             <label className="form-label" htmlFor="department-filter">
               Department
             </label>
@@ -270,12 +285,28 @@ export default function AdminEmployees() {
               ))}
             </select>
           </div>
+
+          <div className="form-group" style={{ marginBottom: 0, minWidth: '190px' }}>
+            <label className="form-label" htmlFor="status-filter">
+              Account Status
+            </label>
+            <select
+              id="status-filter"
+              className="form-control"
+              value={statusFilter}
+              onChange={handleStatusChange}
+            >
+              <option value="active">Active Only</option>
+              <option value="inactive">Inactive / Pending</option>
+              <option value="all">All Accounts</option>
+            </select>
+          </div>
         </div>
 
         {loading ? (
           <div className="loading-state">Loading employees...</div>
         ) : employees.length === 0 ? (
-          <div className="empty-state">No active employees match your search or filter.</div>
+          <div className="empty-state">No employees match your search or filter.</div>
         ) : (
           <>
             <div className="table-wrap">
@@ -307,17 +338,17 @@ export default function AdminEmployees() {
                         {emp.joiningDate ? new Date(emp.joiningDate).toLocaleDateString() : '—'}
                       </td>
                       <td>
-                        <span className={`badge ${emp.isActive ? 'badge-success' : 'badge-neutral'}`}>
-                          {emp.isActive ? 'Active' : 'Inactive'}
-                        </span>
+                        <StatusBadge
+                          status={emp.isActive ? 'active' : 'inactive'}
+                          label={emp.isActive ? 'Active' : 'Inactive'}
+                        />
                       </td>
                       <td>
                         <div className="table-actions">
                           <button
                             type="button"
                             className="btn btn-secondary btn-sm"
-                            disabled={loadingDetails}
-                            onClick={() => openViewModal(emp._id)}
+                            onClick={() => navigate(`/admin/employees/${emp._id}`)}
                           >
                             View
                           </button>
@@ -328,13 +359,27 @@ export default function AdminEmployees() {
                           >
                             Edit
                           </button>
-                          <button
-                            type="button"
-                            className="btn btn-danger btn-sm"
-                            onClick={() => setDeactivatingEmployee(emp)}
-                          >
-                            Deactivate
-                          </button>
+                          {emp.isActive ? (
+                            <button
+                              type="button"
+                              className="btn btn-danger btn-sm"
+                              onClick={() =>
+                                setStatusActionEmployee({ employee: emp, action: 'deactivate' })
+                              }
+                            >
+                              Deactivate
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              className="btn btn-primary btn-sm"
+                              onClick={() =>
+                                setStatusActionEmployee({ employee: emp, action: 'activate' })
+                              }
+                            >
+                              Activate
+                            </button>
+                          )}
                         </div>
                       </td>
                     </tr>
@@ -343,41 +388,14 @@ export default function AdminEmployees() {
               </table>
             </div>
 
-            <div
-              style={{
-                display: 'flex',
-                justifyContent: 'space-between',
-                alignItems: 'center',
-                gap: '12px',
-                marginTop: '18px',
-                paddingTop: '14px',
-                borderTop: '1px solid #E8E8E3',
-                flexWrap: 'wrap',
-              }}
-            >
-              <div style={{ fontSize: '13px', color: '#777777' }}>
-                Page {page} of {totalPages} · {total} active employee{total === 1 ? '' : 's'}
-                {cacheStatus ? ` · Cache: ${cacheStatus}` : ''}
-              </div>
-              <div className="table-actions">
-                <button
-                  type="button"
-                  className="btn btn-secondary btn-sm"
-                  disabled={page <= 1}
-                  onClick={() => setPage(page - 1)}
-                >
-                  Previous
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-secondary btn-sm"
-                  disabled={page >= totalPages}
-                  onClick={() => setPage(page + 1)}
-                >
-                  Next
-                </button>
-              </div>
-            </div>
+            <Pagination
+              page={page}
+              totalPages={totalPages}
+              total={total}
+              itemLabel="employee"
+              extraInfo={cacheStatus ? `Cache: ${cacheStatus}` : ''}
+              onPageChange={handlePageChange}
+            />
           </>
         )}
       </div>
@@ -525,86 +543,23 @@ export default function AdminEmployees() {
         </div>
       )}
 
-      {/* View Employee Details Modal */}
-      {viewingEmployee && (
-        <div className="modal-backdrop">
-          <div className="modal-card">
-            <div className="modal-header">
-              <h3 className="modal-title">Employee Details</h3>
-              <button
-                type="button"
-                className="btn btn-secondary btn-sm"
-                onClick={() => setViewingEmployee(null)}
-              >
-                Close
-              </button>
-            </div>
-
-            <div className="detail-grid">
-              <div>
-                <div className="detail-item-label">Employee ID</div>
-                <div className="detail-item-value">{viewingEmployee.employeeId}</div>
-              </div>
-              <div>
-                <div className="detail-item-label">Status</div>
-                <div className="detail-item-value">
-                  {viewingEmployee.isActive ? 'Active' : 'Inactive'}
-                </div>
-              </div>
-              <div>
-                <div className="detail-item-label">Full Name</div>
-                <div className="detail-item-value">{viewingEmployee.name}</div>
-              </div>
-              <div>
-                <div className="detail-item-label">Email</div>
-                <div className="detail-item-value">{viewingEmployee.email}</div>
-              </div>
-              <div>
-                <div className="detail-item-label">Department</div>
-                <div className="detail-item-value">{viewingEmployee.department}</div>
-              </div>
-              <div>
-                <div className="detail-item-label">Designation</div>
-                <div className="detail-item-value">{viewingEmployee.designation}</div>
-              </div>
-              <div>
-                <div className="detail-item-label">Joining Date</div>
-                <div className="detail-item-value">
-                  {viewingEmployee.joiningDate
-                    ? new Date(viewingEmployee.joiningDate).toLocaleDateString()
-                    : '—'}
-                </div>
-              </div>
-              <div>
-                <div className="detail-item-label">Basic Salary</div>
-                <div className="detail-item-value">
-                  {formatCurrency(viewingEmployee.basicSalary)}
-                </div>
-              </div>
-              <div>
-                <div className="detail-item-label">HRA</div>
-                <div className="detail-item-value">{formatCurrency(viewingEmployee.hra)}</div>
-              </div>
-              <div>
-                <div className="detail-item-label">Other Allowance</div>
-                <div className="detail-item-value">
-                  {formatCurrency(viewingEmployee.otherAllowance)}
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Confirm Deactivation Modal */}
-      {deactivatingEmployee && (
+      {/* Confirm Deactivation / Activation Modal */}
+      {statusActionEmployee && (
         <ConfirmModal
-          title="Deactivate Employee"
-          message={`Are you sure you want to deactivate ${deactivatingEmployee.name} (${deactivatingEmployee.employeeId})? Their historical records will be preserved, and they will no longer be able to log in.`}
-          confirmLabel="Deactivate"
-          onConfirm={confirmDeactivate}
-          onCancel={() => setDeactivatingEmployee(null)}
-          loading={deactivating}
+          title={
+            statusActionEmployee.action === 'deactivate'
+              ? 'Deactivate Employee'
+              : 'Activate Employee'
+          }
+          message={
+            statusActionEmployee.action === 'deactivate'
+              ? `Are you sure you want to deactivate ${statusActionEmployee.employee.name} (${statusActionEmployee.employee.employeeId})? Their historical records will be preserved, and they will no longer be able to log in.`
+              : `Activate ${statusActionEmployee.employee.name} (${statusActionEmployee.employee.employeeId}) so they can sign in and access the Employee Portal?`
+          }
+          confirmLabel={statusActionEmployee.action === 'deactivate' ? 'Deactivate' : 'Activate'}
+          onConfirm={confirmStatusChange}
+          onCancel={() => setStatusActionEmployee(null)}
+          loading={updatingStatus}
         />
       )}
     </div>
