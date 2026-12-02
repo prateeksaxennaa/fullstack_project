@@ -1,0 +1,852 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>TechNova — CS1237 Project Presentation</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=DM+Sans:wght@400;500;700&family=Space+Mono:wght@400;700&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      :root {
+        --bg: #FFE5D4;
+        --paper: #FAF9F6;
+        --ink: #181818;
+        --muted: #4A4742;
+        --yellow: #FFD43B;
+        --coral: #FF7A59;
+        --blue: #8BA7FF;
+        --blue-soft: #DCE6FF;
+        --mint: #5CE0A0;
+        --teal: #74C6B4;
+        --cream: #EAE4D7;
+        --font-display: 'Bebas Neue', Impact, sans-serif;
+        --font-body: 'DM Sans', 'Helvetica Neue', Arial, sans-serif;
+        --font-mono: 'Space Mono', 'Courier New', monospace;
+      }
+
+      * {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+      }
+
+      body {
+        font-family: var(--font-body);
+        background: #222222;
+        color: var(--ink);
+        line-height: 1.4;
+      }
+
+      .controls {
+        position: fixed;
+        bottom: 18px;
+        right: 22px;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        z-index: 100;
+        background: #FFFFFF;
+        border: 2px solid var(--ink);
+        box-shadow: 4px 4px 0 var(--ink);
+        padding: 8px 12px;
+        font-family: var(--font-mono);
+        font-size: 12px;
+        font-weight: 700;
+      }
+
+      .ctrl-btn {
+        padding: 6px 10px;
+        border: 1.5px solid var(--ink);
+        background: var(--yellow);
+        color: var(--ink);
+        font-family: var(--font-mono);
+        font-size: 11px;
+        font-weight: 700;
+        cursor: pointer;
+      }
+
+      .ctrl-btn.dark {
+        background: var(--ink);
+        color: #FFFFFF;
+      }
+
+      .deck {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 28px;
+        padding: 28px 16px 90px;
+      }
+
+      .slide {
+        width: 1280px;
+        height: 720px;
+        background-color: var(--bg);
+        background-image: repeating-linear-gradient(
+          to bottom,
+          transparent 0px,
+          transparent 27px,
+          rgba(24, 24, 24, 0.05) 28px
+        );
+        border: 3px solid var(--ink);
+        box-shadow: 8px 8px 0 #000000;
+        padding: 36px 46px 32px;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        position: relative;
+        overflow: hidden;
+      }
+
+      .slide.hero-split {
+        background-image:
+          repeating-linear-gradient(
+            to bottom,
+            transparent 0px,
+            transparent 27px,
+            rgba(24, 24, 24, 0.05) 28px
+          ),
+          linear-gradient(180deg, var(--teal) 0% 56%, var(--yellow) 56% 100%);
+      }
+
+      .slide-top {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        border-bottom: 2px solid var(--ink);
+        padding-bottom: 10px;
+      }
+
+      .pill {
+        display: inline-block;
+        padding: 4px 10px;
+        border: 1.5px solid var(--ink);
+        background: var(--yellow);
+        font-family: var(--font-mono);
+        font-size: 11px;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+      }
+
+      .pill.coral { background: var(--coral); }
+      .pill.blue { background: var(--blue); }
+      .pill.mint { background: var(--mint); }
+      .pill.white { background: #FFFFFF; }
+
+      .slide-num {
+        font-family: var(--font-mono);
+        font-size: 12px;
+        font-weight: 700;
+      }
+
+      .slide-body {
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        padding: 16px 0;
+      }
+
+      .slide-title {
+        font-family: var(--font-display);
+        font-size: 56px;
+        line-height: 0.96;
+        letter-spacing: 0.03em;
+        margin-bottom: 14px;
+        text-transform: uppercase;
+      }
+
+      .slide-subtitle {
+        font-size: 19px;
+        color: var(--muted);
+        margin-bottom: 22px;
+        font-weight: 500;
+      }
+
+      .grid-2 {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 20px;
+      }
+
+      .grid-3 {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 18px;
+      }
+
+      .grid-4 {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 16px;
+      }
+
+      .box {
+        background: #FFFFFF;
+        border: 2px solid var(--ink);
+        box-shadow: 5px 5px 0 var(--ink);
+        padding: 20px 22px;
+      }
+
+      .box.yellow { background: #FFF3B8; }
+      .box.blue { background: var(--blue-soft); }
+      .box.mint { background: #DFF9EC; }
+      .box.coral { background: #FFE3DA; }
+      .box.solid-yellow { background: var(--yellow); }
+      .box.solid-coral { background: var(--coral); }
+      .box.solid-blue { background: var(--blue); }
+      .box.solid-mint { background: var(--mint); }
+
+      .box-heading {
+        font-family: var(--font-display);
+        font-size: 28px;
+        letter-spacing: 0.03em;
+        line-height: 1.05;
+        margin-bottom: 10px;
+        text-transform: uppercase;
+      }
+
+      ul.clean {
+        list-style: none;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        font-size: 15px;
+      }
+
+      ul.clean li::before {
+        content: '▸ ';
+        font-weight: 700;
+      }
+
+      code, .mono {
+        font-family: var(--font-mono);
+        font-size: 12.5px;
+        background: var(--cream);
+        padding: 1px 5px;
+        border: 1px solid var(--ink);
+      }
+
+      table.mini-table {
+        width: 100%;
+        border-collapse: collapse;
+        background: #FFFFFF;
+        border: 2px solid var(--ink);
+        font-size: 13.5px;
+      }
+
+      table.mini-table th {
+        background: var(--yellow);
+        font-family: var(--font-mono);
+        font-size: 11px;
+        text-transform: uppercase;
+        padding: 9px 12px;
+        border-bottom: 2px solid var(--ink);
+        text-align: left;
+      }
+
+      table.mini-table td {
+        padding: 9px 12px;
+        border-bottom: 1px solid #DCD5C7;
+        vertical-align: top;
+      }
+
+      .flow-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        margin-bottom: 18px;
+      }
+
+      .flow-node {
+        flex: 1;
+        background: #FFFFFF;
+        border: 2px solid var(--ink);
+        box-shadow: 4px 4px 0 var(--ink);
+        padding: 14px 12px;
+        text-align: center;
+      }
+
+      .flow-arrow {
+        font-family: var(--font-mono);
+        font-size: 20px;
+        font-weight: 700;
+      }
+
+      .formula-box {
+        background: var(--yellow);
+        border: 2px solid var(--ink);
+        box-shadow: 4px 4px 0 var(--ink);
+        padding: 14px 18px;
+        font-family: var(--font-mono);
+        font-size: 13.5px;
+        font-weight: 700;
+        line-height: 1.7;
+      }
+
+      .slide-footer {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        border-top: 1.5px solid var(--ink);
+        padding-top: 10px;
+        font-family: var(--font-mono);
+        font-size: 11px;
+        font-weight: 700;
+      }
+
+      .keycap-demo {
+        display: inline-block;
+        padding: 8px 14px;
+        border: 2px solid var(--ink);
+        border-bottom-width: 6px;
+        border-right-width: 4px;
+        border-radius: 8px;
+        font-weight: 700;
+        font-size: 14px;
+        margin-right: 8px;
+      }
+
+      @page {
+        size: 13.333in 7.5in;
+        margin: 0;
+      }
+
+      @media print {
+        body {
+          background: #FFFFFF;
+        }
+        .controls {
+          display: none !important;
+        }
+        .deck {
+          padding: 0;
+          gap: 0;
+        }
+        .slide {
+          width: 100vw;
+          height: 100vh;
+          border: none;
+          box-shadow: none;
+          page-break-after: always;
+          break-after: page;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="controls">
+      <button class="ctrl-btn" onclick="jumpSlide(-1)">◀ Prev</button>
+      <span id="slide-indicator">Slide 1 / 10</span>
+      <button class="ctrl-btn" onclick="jumpSlide(1)">Next ▶</button>
+      <button class="ctrl-btn dark" onclick="window.print()">Export PDF</button>
+    </div>
+
+    <div class="deck">
+      <!-- SLIDE 1: TITLE -->
+      <section class="slide hero-split">
+        <div class="slide-top">
+          <span class="pill coral">CS1237 · FULL STACK APPLICATION DEVELOPMENT</span>
+          <span class="slide-num">SLIDE 01 / 10</span>
+        </div>
+
+        <div class="slide-body">
+          <div class="box" style="padding: 36px 40px;">
+            <span class="pill mint" style="margin-bottom: 14px;">SEMESTER PROJECT · MERN STACK</span>
+            <h1 class="slide-title" style="font-size: 68px; margin-bottom: 10px;">
+              TECHNOVA PAYROLL &amp; HR MANAGEMENT SYSTEM
+            </h1>
+            <p class="slide-subtitle" style="margin-bottom: 24px; color: #181818;">
+              Centralized role-isolated platform for Employee Directory, Daily Attendance, Leave Balances,
+              Monthly Payroll Snapshots, Printable Payslips, and Real-Time Notifications.
+            </p>
+            <div class="grid-3">
+              <div class="box blue" style="box-shadow: 3px 3px 0 var(--ink); padding: 12px 14px;">
+                <div class="mono" style="font-size: 11px;">MEMBER 1 (PPT &amp; FLOWS)</div>
+                <strong>[Enter Name &amp; Roll No]</strong>
+              </div>
+              <div class="box yellow" style="box-shadow: 3px 3px 0 var(--ink); padding: 12px 14px;">
+                <div class="mono" style="font-size: 11px;">MEMBER 2 (LIVE DEMO &amp; CODE)</div>
+                <strong>[Enter Name &amp; Roll No]</strong>
+              </div>
+              <div class="box mint" style="box-shadow: 3px 3px 0 var(--ink); padding: 12px 14px;">
+                <div class="mono" style="font-size: 11px;">MEMBER 3 (SECURITY &amp; Q&amp;A)</div>
+                <strong>[Enter Name &amp; Roll No]</strong>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="slide-footer">
+          <span>STACK: MONGODB · EXPRESS · REACT 18 · NODE.JS · SOCKET.IO</span>
+          <span>5 COLLECTIONS · 29 REST APIs · 12 JEST TESTS PASSING</span>
+        </div>
+      </section>
+
+      <!-- SLIDE 2: PROBLEM & USERS -->
+      <section class="slide">
+        <div class="slide-top">
+          <span class="pill blue">01 · PROBLEM &amp; USER ROLES</span>
+          <span class="slide-num">SLIDE 02 / 10</span>
+        </div>
+
+        <div class="slide-body">
+          <h2 class="slide-title">WHY THIS SYSTEM &amp; WHO USES IT</h2>
+          <div class="grid-3">
+            <div class="box coral">
+              <div class="box-heading">The Problem</div>
+              <ul class="clean">
+                <li>Spreadsheets scatter attendance, leave counts, and salary data.</li>
+                <li>Manual payroll risks formula errors and duplicate month payouts.</li>
+                <li>Leave approvals often skip annual balance and overlap checks.</li>
+                <li>Employees lack private self-service access to payslips and balances.</li>
+              </ul>
+            </div>
+
+            <div class="box yellow">
+              <div class="box-heading">Admin (EMP001)</div>
+              <ul class="clean">
+                <li>Add, edit, search, filter, activate &amp; soft-deactivate employees.</li>
+                <li>Monitor company attendance by date, name, or employee ID.</li>
+                <li>Approve or reject pending leave requests with balance guard.</li>
+                <li>Preview and generate immutable monthly payroll snapshots.</li>
+              </ul>
+            </div>
+
+            <div class="box mint">
+              <div class="box-heading">Employee (EMP002+)</div>
+              <ul class="clean">
+                <li>Self-register (pending Admin activation) &amp; sign in securely.</li>
+                <li>Daily Check-In / Check-Out with automatic working hours.</li>
+                <li>View remaining leave balances, apply, or cancel pending requests.</li>
+                <li>Receive instant Socket.IO alerts and print/save personal PDF payslips.</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+
+        <div class="slide-footer">
+          <span>TWO ROLES: ADMIN &amp; EMPLOYEE</span>
+          <span>STRICT ROLE-BASED ACCESS CONTROL ON FRONTEND &amp; BACKEND</span>
+        </div>
+      </section>
+
+      <!-- SLIDE 3: ARCHITECTURE -->
+      <section class="slide">
+        <div class="slide-top">
+          <span class="pill mint">02 · SYSTEM ARCHITECTURE</span>
+          <span class="slide-num">SLIDE 03 / 10</span>
+        </div>
+
+        <div class="slide-body">
+          <h2 class="slide-title">REQUEST FLOW &amp; 3-TIER ARCHITECTURE</h2>
+          <div class="flow-row">
+            <div class="flow-node" style="background: var(--blue-soft);">
+              <div class="mono">CLIENT (:5173)</div>
+              <strong>React 18 + Vite</strong>
+              <div style="font-size: 12px; margin-top: 4px;">AuthContext, SocketContext, Axios + CSRF Interceptor</div>
+            </div>
+            <div class="flow-arrow">⇄</div>
+            <div class="flow-node" style="background: #FFF3B8;">
+              <div class="mono">MIDDLEWARE</div>
+              <strong>Security Pipeline</strong>
+              <div style="font-size: 12px; margin-top: 4px;">Helmet, CORS, Sanitizer, CSRF, RateLimiter, JWT protect</div>
+            </div>
+            <div class="flow-arrow">→</div>
+            <div class="flow-node" style="background: #FFFFFF;">
+              <div class="mono">EXPRESS (:5001)</div>
+              <strong>Routes &amp; Controllers</strong>
+              <div style="font-size: 12px; margin-top: 4px;">express-validator + Business Logic + node-cache</div>
+            </div>
+            <div class="flow-arrow">⇄</div>
+            <div class="flow-node" style="background: #DFF9EC;">
+              <div class="mono">DATA &amp; REALTIME</div>
+              <strong>MongoDB + Socket.IO</strong>
+              <div style="font-size: 12px; margin-top: 4px;">Mongoose Schemas &amp; Private Cookie-Auth Rooms</div>
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <div class="box">
+              <div class="box-heading">Clean Separation (server/app.js + server.js)</div>
+              <ul class="clean">
+                <li><code>server/app.js</code> exports the Express pipeline cleanly for Jest/Supertest.</li>
+                <li><code>server/server.js</code> validates env vars, attaches Socket.IO to HTTP server, and connects MongoDB.</li>
+                <li>Centralized <code>notFound</code> (404) &amp; <code>errorHandler</code> handles CastError, ValidationError, and 11000 duplicates.</li>
+              </ul>
+            </div>
+            <div class="box blue">
+              <div class="box-heading">Frontend Design (client/src/)</div>
+              <ul class="clean">
+                <li><code>AuthContext.jsx</code> restores session via <code>GET /api/auth/me</code> (zero tokens in browser storage).</li>
+                <li><code>ProtectedRoute.jsx</code> enforces role guards on every route.</li>
+                <li><code>api.js</code> auto-fetches <code>/api/auth/csrf-token</code> and attaches <code>X-CSRF-Token</code> on mutations.</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+
+        <div class="slide-footer">
+          <span>FILES: server/app.js · server/server.js · client/src/api.js</span>
+          <span>29 REST ENDPOINTS + REAL-TIME WEBSOCKET CHANNEL</span>
+        </div>
+      </section>
+
+      <!-- SLIDE 4: DATABASE DESIGN -->
+      <section class="slide">
+        <div class="slide-top">
+          <span class="pill yellow">03 · DATABASE DESIGN</span>
+          <span class="slide-num">SLIDE 04 / 10</span>
+        </div>
+
+        <div class="slide-body">
+          <h2 class="slide-title">5 MONGODB COLLECTIONS &amp; DATA INTEGRITY</h2>
+          <table class="mini-table" style="margin-bottom: 18px;">
+            <thead>
+              <tr>
+                <th>Collection (Model)</th>
+                <th>Key Fields</th>
+                <th>Indexes &amp; Integrity Design</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>Users</strong> (<code>User.js</code>)</td>
+                <td><code>name, email, password, role, employeeId, department, designation, basicSalary, hra, otherAllowance, isActive</code></td>
+                <td>Unique on <code>email</code> &amp; <code>employeeId</code>; soft-deactivate preserves history</td>
+              </tr>
+              <tr>
+                <td><strong>Attendance</strong> (<code>Attendance.js</code>)</td>
+                <td><code>employeeId (ref User), date (YYYY-MM-DD), checkIn, checkOut</code></td>
+                <td>Unique compound index <code>{ employeeId: 1, date: 1 }</code> blocks duplicate check-in</td>
+              </tr>
+              <tr>
+                <td><strong>Leaves</strong> (<code>Leave.js</code>)</td>
+                <td><code>employeeId, leaveType, startDate, endDate, days, reason, status, reviewedBy, reviewedAt</code></td>
+                <td>Indexes <code>{ employeeId, status }</code> &amp; <code>{ status, createdAt: -1 }</code></td>
+              </tr>
+              <tr>
+                <td><strong>Payroll</strong> (<code>Payroll.js</code>)</td>
+                <td><code>employeeId, month, year, workingDays, unpaidLeaveDays, grossSalary, netSalary, createdBy</code> + snapshots</td>
+                <td>Unique compound index <code>{ employeeId: 1, month: 1, year: 1 }</code></td>
+              </tr>
+              <tr>
+                <td><strong>Counters</strong> (<code>Counter.js</code>)</td>
+                <td><code>_id ('employeeId'), seq</code></td>
+                <td>Atomic <code>$inc</code> counter prevents race-condition ID collisions</td>
+              </tr>
+            </tbody>
+          </table>
+
+          <div class="grid-2">
+            <div class="box mint" style="padding: 14px 18px;">
+              <strong>References + Snapshots Hybrid:</strong> Attendance, Leaves, and Payroll reference <code>User</code> via <code>ObjectId</code>, while <code>Payroll</code> embeds snapshot strings and salary components so raises never alter past payslips.
+            </div>
+            <div class="box coral" style="padding: 14px 18px;">
+              <strong>Timezone-Safe Dates:</strong> Attendance <code>date</code> and Leave <code>startDate</code>/<code>endDate</code> are stored as <code>YYYY-MM-DD</code> strings in <code>Asia/Kolkata</code> to avoid UTC day-shift bugs.
+            </div>
+          </div>
+        </div>
+
+        <div class="slide-footer">
+          <span>MODELS: server/models/*.js</span>
+          <span>NO PERMANENT DELETIONS OF EMPLOYEE HISTORICAL DATA</span>
+        </div>
+      </section>
+
+      <!-- SLIDE 5: CORE MODULES -->
+      <section class="slide">
+        <div class="slide-top">
+          <span class="pill coral">04 · CORE MERN IMPLEMENTATION</span>
+          <span class="slide-num">SLIDE 05 / 10</span>
+        </div>
+
+        <div class="slide-body">
+          <h2 class="slide-title">EMPLOYEES, ATTENDANCE &amp; LEAVE LOGIC</h2>
+          <div class="grid-3">
+            <div class="box">
+              <div class="box-heading">1. Employees</div>
+              <ul class="clean">
+                <li>Atomic <code>EMPxxx</code> IDs via <code>idGenerator.js</code>.</li>
+                <li>Search by name/email/ID + Department + Status filters + Pagination.</li>
+                <li>Dedicated <code>/admin/employees/:id</code> detail page via <code>useParams</code>.</li>
+                <li>Soft-deactivate disconnects active Socket.IO sessions immediately.</li>
+              </ul>
+            </div>
+
+            <div class="box yellow">
+              <div class="box-heading">2. Attendance</div>
+              <ul class="clean">
+                <li>Backend generates all timestamps (<code>new Date()</code>).</li>
+                <li>1 check-in per <code>Asia/Kolkata</code> day; cannot check out before check-in.</li>
+                <li>Atomic check-out (<code>findOneAndUpdate</code> where <code>checkOut: null</code>).</li>
+                <li>Working hours formatted as <code>Xh Ym</code> or <code>In Progress</code>.</li>
+              </ul>
+            </div>
+
+            <div class="box blue">
+              <div class="box-heading">3. Leave Management</div>
+              <ul class="clean">
+                <li>Demo policy in <code>leavePolicy.js</code> (12 Casual, 6 Sick, 12 Paid, Unlimited Unpaid).</li>
+                <li>Blocks past dates, reversed ranges, and overlapping leaves (<code>409</code>).</li>
+                <li>Pending requests reserve quota; employees can cancel pending leaves.</li>
+                <li>Atomic claim + post-claim balance rollback prevents double approval.</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+
+        <div class="slide-footer">
+          <span>CONTROLLERS: employeeController.js · attendanceController.js · leaveController.js</span>
+          <span>100% SERVER-ENFORCED RULES</span>
+        </div>
+      </section>
+
+      <!-- SLIDE 6: PAYROLL & PAYSLIPS -->
+      <section class="slide">
+        <div class="slide-top">
+          <span class="pill mint">05 · PAYROLL &amp; PAYSLIPS</span>
+          <span class="slide-num">SLIDE 06 / 10</span>
+        </div>
+
+        <div class="slide-body">
+          <h2 class="slide-title">TWO-STEP PAYROLL &amp; PRINTABLE PAYSLIPS</h2>
+          <div class="grid-2">
+            <div>
+              <div class="formula-box" style="margin-bottom: 16px;">
+                Gross Salary = Basic + HRA + Other Allowance + Bonus<br />
+                Daily Salary = Gross Salary / Working Days<br />
+                Unpaid Deduction = Daily Salary × Approved Unpaid Days in Month<br />
+                Net Salary = Gross Salary − Unpaid Deduction − Other Deductions
+              </div>
+              <div class="box">
+                <div class="box-heading">Cross-Month Unpaid Leave Precision</div>
+                <ul class="clean">
+                  <li><code>getApprovedUnpaidLeaveDaysForMonth()</code> clamps cross-month approved Unpaid Leaves strictly to <code>monthStart..monthEnd</code>.</li>
+                  <li>Pending, rejected, and cancelled leaves never reduce salary.</li>
+                  <li>Working days validated against calendar month length (<code>getDaysInMonth</code>).</li>
+                </ul>
+              </div>
+            </div>
+
+            <div class="box blue">
+              <div class="box-heading">Workflow &amp; Privacy</div>
+              <ul class="clean">
+                <li><strong>Preview:</strong> <code>POST /api/payroll/preview</code> computes totals and flags duplicates without writing to DB.</li>
+                <li><strong>Generate:</strong> <code>POST /api/payroll/generate</code> recalculates on backend, blocks duplicates (<code>409</code>), saves snapshot, and emits Socket.IO <code>payroll:generated</code>.</li>
+                <li><strong>Employee Payslips:</strong> <code>GET /api/payroll/my</code> &amp; <code>GET /api/payroll/:id</code> enforce owner check (<code>403</code> for other employees).</li>
+                <li><strong>PDF Export:</strong> <code>PayslipModal.jsx</code> triggers <code>window.print()</code> with <code>@media print</code> CSS hiding navigation and footer.</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+
+        <div class="slide-footer">
+          <span>FILES: payrollController.js · AdminPayroll.jsx · EmployeePayslips.jsx · PayslipModal.jsx</span>
+          <span>IMMUTABLE PAYSLIP SNAPSHOTS</span>
+        </div>
+      </section>
+
+      <!-- SLIDE 7: SECURITY -->
+      <section class="slide">
+        <div class="slide-top">
+          <span class="pill blue">06 · AUTHENTICATION &amp; SECURITY</span>
+          <span class="slide-num">SLIDE 07 / 10</span>
+        </div>
+
+        <div class="slide-body">
+          <h2 class="slide-title">DEFENSE-IN-DEPTH SECURITY LAYER</h2>
+          <div class="grid-2">
+            <div class="box">
+              <div class="box-heading">Cookie JWT + HMAC CSRF</div>
+              <ul class="clean">
+                <li>JWT signed with <code>JWT_SECRET</code> stored in <code>httpOnly</code> cookie (<code>token</code>) — immune to XSS <code>localStorage</code> theft.</li>
+                <li><code>csrf.js</code> issues <code>csrfSecret</code> cookie + HMAC-SHA256 <code>csrfToken</code>; mutating requests verified via <code>crypto.timingSafeEqual</code>.</li>
+                <li>Passwords hashed with <code>bcrypt</code> (10 rounds); hashes stripped via <code>.select('-password')</code>.</li>
+                <li>Public <code>/register</code> forces <code>role: 'employee'</code> and <code>isActive: false</code> until Admin activates.</li>
+              </ul>
+            </div>
+
+            <div class="box yellow">
+              <div class="box-heading">Headers, Sanitization &amp; RBAC</div>
+              <ul class="clean">
+                <li><code>helmet()</code> secure HTTP headers + strict <code>CLIENT_URL</code> CORS with <code>credentials: true</code>.</li>
+                <li><code>sanitizeInput</code> recursively strips <code>$</code> and <code>.</code> keys from body/query to prevent NoSQL operator injection.</li>
+                <li><code>express-validator</code> validates all inputs; <code>validateEnv()</code> enforces strong production secrets.</li>
+                <li><code>protect</code> + <code>adminOnly</code> enforce RBAC; <code>/my</code> routes strictly use <code>req.user._id</code>.</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+
+        <div class="slide-footer">
+          <span>FILES: auth.js · csrf.js · sanitize.js · errorHandler.js · env.js</span>
+          <span>ZERO SECRETS COMMITTED (.gitignore VERIFIED)</span>
+        </div>
+      </section>
+
+      <!-- SLIDE 8: ADVANCED FEATURES -->
+      <section class="slide">
+        <div class="slide-top">
+          <span class="pill coral">07 · ADVANCED FEATURES (4 INTEGRATED)</span>
+          <span class="slide-num">SLIDE 08 / 10</span>
+        </div>
+
+        <div class="slide-body">
+          <h2 class="slide-title">BEYOND CORE MERN — ALL 4 DEMONSTRABLE</h2>
+          <div class="grid-2">
+            <div class="box solid-yellow">
+              <div class="box-heading">1. Rate Limiting (express-rate-limit)</div>
+              <p><strong>Why:</strong> Blocks brute-force login &amp; registration spam.</p>
+              <p style="margin-top: 6px;"><strong>How:</strong> <code>rateLimiter.js</code> caps <code>/login</code> at <code>5</code> req / <code>60s</code> per IP and <code>/register</code> at <code>10</code> req / <code>15m</code>. Returns HTTP <code>429</code> + standard headers.</p>
+            </div>
+
+            <div class="box solid-mint">
+              <div class="box-heading">2. API Caching (node-cache)</div>
+              <p><strong>Why:</strong> Speeds up repeated Admin directory reads.</p>
+              <p style="margin-top: 6px;"><strong>How:</strong> <code>cache.js</code> (60s TTL) caches <code>GET /api/employees</code> by status/search/dept/page, exposing <code>X-Cache: HIT/MISS</code>, and flushes on every write.</p>
+            </div>
+
+            <div class="box solid-blue">
+              <div class="box-heading">3. Real-Time Alerts (Socket.IO)</div>
+              <p><strong>Why:</strong> Instant leave &amp; payslip updates without refresh.</p>
+              <p style="margin-top: 6px;"><strong>How:</strong> <code>socket.js</code> authenticates handshake via JWT cookie, joins <code>user:id</code> &amp; <code>role:admin</code> rooms, and auto-refreshes UI banners.</p>
+            </div>
+
+            <div class="box solid-coral">
+              <div class="box-heading">4. Automated Tests (Jest + Supertest)</div>
+              <p><strong>Why:</strong> Prevents regressions across RBAC, math &amp; concurrency.</p>
+              <p style="margin-top: 6px;"><strong>Result:</strong> <code>3</code> suites, <code>12/12</code> tests passing against <code>payroll_hr_test</code> DB — <code>77.01%</code> statements / <code>77.41%</code> lines covered.</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="slide-footer">
+          <span>COURSE MINIMUM: 2 ADVANCED FEATURES · DELIVERED: 4</span>
+          <span>ALL 4 VERIFIED IN CODE &amp; TESTS</span>
+        </div>
+      </section>
+
+      <!-- SLIDE 9: UI & LIVE FOOTER -->
+      <section class="slide">
+        <div class="slide-top">
+          <span class="pill yellow">08 · UI/UX &amp; LIVE CONTROL PANEL</span>
+          <span class="slide-num">SLIDE 09 / 10</span>
+        </div>
+
+        <div class="slide-body">
+          <h2 class="slide-title">EDITORIAL POSTER UI &amp; 3D KEYCAP FOOTER</h2>
+          <div class="box" style="margin-bottom: 18px;">
+            <div style="margin-bottom: 14px; font-weight: 700;">
+              Interactive Role-Based 3D Keycaps (<code>LiveFooter.jsx</code> + <code>LiveFooter.css</code>):
+            </div>
+            <div>
+              <span class="keycap-demo" style="background: #2D82F6;">Overview</span>
+              <span class="keycap-demo" style="background: #1AC14B;">Employees / Attendance</span>
+              <span class="keycap-demo" style="background: #FFD91A;">Attendance / Leaves</span>
+              <span class="keycap-demo" style="background: #EAE4D7;">Leaves / Payslips</span>
+              <span class="keycap-demo" style="background: #FF3E1D;">Esc (Confirm Sign Out)</span>
+            </div>
+          </div>
+
+          <div class="grid-3">
+            <div class="box yellow">
+              <div class="box-heading">Live Telemetry</div>
+              <ul class="clean">
+                <li>Real-time <code>Asia/Kolkata</code> clock (<code>tabular-nums</code>).</li>
+                <li>Visibility-aware <code>/api/health</code> polling every 60s.</li>
+                <li>Reuses <code>SocketContext</code> for <code>LIVE: CONNECTED</code>.</li>
+              </ul>
+            </div>
+            <div class="box mint">
+              <div class="box-heading">Responsive Design</div>
+              <ul class="clean">
+                <li>Full-width grids on desktop; collapses at <code>1100px</code> &amp; <code>768px</code>.</li>
+                <li>Slide-out mobile sidebar drawer with backdrop.</li>
+                <li><code>@media print</code> hides UI chrome on PDF payslips.</li>
+              </ul>
+            </div>
+            <div class="box blue">
+              <div class="box-heading">Zero Dead UI</div>
+              <ul class="clean">
+                <li>Every button &amp; keycap triggers a real route or action.</li>
+                <li>Explicit loading, empty, error, and success states.</li>
+                <li><code>ConfirmModal</code> guards destructive/sign-out actions.</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+
+        <div class="slide-footer">
+          <span>FILES: style.css · LiveFooter.jsx · LiveFooter.css · Layout.jsx</span>
+          <span>ACCESSIBILITY: REDUCED MOTION &amp; FOCUS RINGS</span>
+        </div>
+      </section>
+
+      <!-- SLIDE 10: CHALLENGES & ROADMAP -->
+      <section class="slide">
+        <div class="slide-top">
+          <span class="pill mint">09 · CHALLENGES, LEARNINGS &amp; Q&amp;A</span>
+          <span class="slide-num">SLIDE 10 / 10</span>
+        </div>
+
+        <div class="slide-body">
+          <h2 class="slide-title">CHALLENGES SOLVED &amp; FUTURE IMPROVEMENTS</h2>
+          <div class="grid-2">
+            <div class="box">
+              <div class="box-heading">Technical Challenges Solved</div>
+              <ul class="clean">
+                <li><strong>Concurrency:</strong> Atomic MongoDB <code>Counter</code> ($inc) + atomic check-out + atomic leave claim with post-claim balance rollback.</li>
+                <li><strong>Timezone Bugs:</strong> Standardized all attendance &amp; leave day strings to <code>YYYY-MM-DD</code> in <code>Asia/Kolkata</code> + UTC day math.</li>
+                <li><strong>Cross-Site Cookies &amp; Sockets:</strong> Configured <code>sameSite: 'none'</code> in prod + <code>['polling', 'websocket']</code> fallback for proxies.</li>
+                <li><strong>Security Without Friction:</strong> Automatic CSRF retry interceptor in <code>api.js</code> keeps <code>HttpOnly</code> cookie auth seamless.</li>
+              </ul>
+            </div>
+
+            <div class="box yellow">
+              <div class="box-heading">Known Limitations &amp; Next Steps</div>
+              <ul class="clean">
+                <li><strong>Redis Upgrade:</strong> Migrate in-memory <code>node-cache</code> &amp; <code>express-rate-limit</code> to Redis for multi-instance scaling.</li>
+                <li><strong>Cross-Platform Test Script:</strong> Add <code>cross-env</code> so <code>npm test</code> works directly in Windows CMD as well as macOS/Linux.</li>
+                <li><strong>Cloud Deployment:</strong> Deploy to MongoDB Atlas, Render, and Vercel &amp; run end-to-end Playwright browser tests.</li>
+                <li><strong>Ready for Live Demo &amp; 8-Minute Technical Q&amp;A!</strong></li>
+              </ul>
+            </div>
+          </div>
+        </div>
+
+        <div class="slide-footer">
+          <span>THANK YOU · TECH-NOVA TEAM</span>
+          <span>GITHUB REPO + TESTS + DOCS READY FOR EVALUATION</span>
+        </div>
+      </section>
+    </div>
+
+    <script>
+      const slides = Array.from(document.querySelectorAll('.slide'));
+      const indicator = document.getElementById('slide-indicator');
+      let current = 0;
+
+      function updateIndicator() {
+        indicator.textContent = `Slide ${current + 1} / ${slides.length}`;
+      }
+
+      function jumpSlide(delta) {
+        current = Math.max(0, Math.min(slides.length - 1, current + delta));
+        slides[current].scrollIntoView({ behavior: 'smooth', block: 'center' });
+        updateIndicator();
+      }
+
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'ArrowRight' || e.key === 'PageDown') jumpSlide(1);
+        if (e.key === 'ArrowLeft' || e.key === 'PageUp') jumpSlide(-1);
+      });
+    </script>
+  </body>
+</html>
