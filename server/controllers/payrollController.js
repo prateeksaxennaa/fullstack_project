@@ -147,6 +147,7 @@ async function previewPayroll(req, res, next) {
       month: parsedMonth,
       year: parsedYear,
       ...calc,
+      dailySalary: Number((calc.grossSalary / parsedWorkingDays).toFixed(2)),
       alreadyGenerated: Boolean(existingPayroll),
     });
   } catch (error) {

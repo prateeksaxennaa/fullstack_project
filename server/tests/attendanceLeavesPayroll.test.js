@@ -324,6 +324,7 @@ describe('Attendance, Leaves & Payroll Business Rules', () => {
       .expect(200);
 
     expect(previewRes.body.grossSalary).toBe(60000);
+    expect(previewRes.body.dailySalary).toBe(2000);
     expect(previewRes.body.unpaidLeaveDays).toBe(3);
     expect(previewRes.body.unpaidLeaveDeduction).toBe(6000);
     expect(previewRes.body.netSalary).toBe(54000);

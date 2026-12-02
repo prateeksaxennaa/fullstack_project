@@ -276,18 +276,23 @@ export default function AdminPayroll() {
                   onChange={(e) => {
                     const nextQuery = e.target.value;
                     setEmployeeSearch(nextQuery);
+                    const normalized = nextQuery.trim().toLowerCase();
                     const matches = employees.filter(
                       (emp) =>
-                        !nextQuery.trim() ||
-                        emp.name.toLowerCase().includes(nextQuery.trim().toLowerCase()) ||
-                        emp.employeeId.toLowerCase().includes(nextQuery.trim().toLowerCase())
+                        !normalized ||
+                        emp.name.toLowerCase().includes(normalized) ||
+                        emp.employeeId.toLowerCase().includes(normalized) ||
+                        emp.department.toLowerCase().includes(normalized)
                     );
-                    if (matches.length > 0 && !matches.some((m) => m._id === selectedEmpId)) {
+                    if (matches.length === 0) {
+                      setSelectedEmpId('');
+                      setPreview(null);
+                    } else if (!matches.some((m) => m._id === selectedEmpId)) {
                       setSelectedEmpId(matches[0]._id);
                       setPreview(null);
                     }
                   }}
-                  placeholder="Type name or EMP ID to narrow dropdown"
+                  placeholder="Type name, dept, or EMP ID to narrow dropdown"
                 />
               </div>
 
@@ -302,11 +307,15 @@ export default function AdminPayroll() {
                     value={selectedEmpId}
                     onChange={resetPreview(setSelectedEmpId)}
                   >
-                    {filteredEmployees.map((emp) => (
-                      <option key={emp._id} value={emp._id}>
-                        {emp.employeeId} — {emp.name} ({emp.department})
-                      </option>
-                    ))}
+                    {filteredEmployees.length === 0 ? (
+                      <option value="">No matching employees</option>
+                    ) : (
+                      filteredEmployees.map((emp) => (
+                        <option key={emp._id} value={emp._id}>
+                          {emp.employeeId} — {emp.name} ({emp.department})
+                        </option>
+                      ))
+                    )}
                   </select>
                 </div>
 
@@ -434,6 +443,10 @@ export default function AdminPayroll() {
                 <div className="calc-row" style={{ fontWeight: 600 }}>
                   <span>Gross Salary</span>
                   <span>{formatCurrency(preview.grossSalary)}</span>
+                </div>
+                <div className="calc-row">
+                  <span>Daily Salary ({preview.workingDays} working days)</span>
+                  <span>{formatCurrency(preview.dailySalary ?? preview.grossSalary / preview.workingDays)}</span>
                 </div>
                 <div className="calc-row">
                   <span>Approved Unpaid Leave Days</span>
