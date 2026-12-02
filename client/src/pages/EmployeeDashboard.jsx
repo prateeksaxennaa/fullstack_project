@@ -1,23 +1,14 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import api from '../api';
-import { formatCurrency, formatMonthYear } from '../components/PayslipModal';
+import { useAuth } from '../context/AuthContext';
+import { useSocket } from '../context/SocketContext';
+import { formatCurrency, formatMonthYear, formatStatusLabel, formatTime } from '../utils/formatters';
 
-function formatTime(value) {
-  if (!value) return '—';
-  return new Date(value).toLocaleTimeString([], {
-    hour: '2-digit',
-    minute: '2-digit',
-    timeZone: 'Asia/Kolkata',
-  });
-}
+export default function EmployeeDashboard() {
+  const { user } = useAuth();
+  const { leaveUpdateTick, payrollUpdateTick } = useSocket();
 
-function formatStatusLabel(status) {
-  if (!status) return '';
-  return status.charAt(0).toUpperCase() + status.slice(1);
-}
-
-export default function EmployeeDashboard({ user }) {
   const [todayRecord, setTodayRecord] = useState(null);
   const [pendingLeavesCount, setPendingLeavesCount] = useState(0);
   const [latestLeave, setLatestLeave] = useState(null);
@@ -28,7 +19,7 @@ export default function EmployeeDashboard({ user }) {
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
 
-  async function loadDashboard() {
+  const loadDashboard = useCallback(async () => {
     try {
       const [todayRes, leaveRes, balanceRes, payRes] = await Promise.all([
         api.get('/attendance/my/today'),
@@ -51,11 +42,11 @@ export default function EmployeeDashboard({ user }) {
     } finally {
       setLoading(false);
     }
-  }
+  }, []);
 
   useEffect(() => {
     loadDashboard();
-  }, []);
+  }, [loadDashboard, leaveUpdateTick, payrollUpdateTick]);
 
   async function handleCheckIn() {
     setError('');
@@ -172,7 +163,7 @@ export default function EmployeeDashboard({ user }) {
                 }S · ${leaveBalances['Paid Leave']?.remaining ?? 0}P`
               : '—'}
           </div>
-          <div className="stat-note">Casual · Sick · Paid days remaining</div>
+          <div className="stat-note">Casual · Sick · Paid days available</div>
         </div>
 
         <div className="stat-card">

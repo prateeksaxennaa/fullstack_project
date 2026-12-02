@@ -1,6 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import api from '../api';
-import PayslipModal, { formatCurrency, formatMonthYear } from '../components/PayslipModal';
+import PayslipModal from '../components/PayslipModal';
+import { useSocket } from '../context/SocketContext';
+import { formatCurrency, formatMonthYear } from '../utils/formatters';
 
 export default function EmployeePayslips() {
   const [payslips, setPayslips] = useState([]);
@@ -9,20 +11,33 @@ export default function EmployeePayslips() {
   const [loadingPayslip, setLoadingPayslip] = useState(false);
   const [error, setError] = useState('');
 
-  useEffect(() => {
-    async function loadPayslips() {
-      try {
-        const response = await api.get('/payroll/my');
-        setPayslips(response.data || []);
-      } catch (err) {
-        setError(err.response?.data?.message || 'Failed to load payslips.');
-      } finally {
-        setLoading(false);
-      }
-    }
+  const { payrollUpdateTick } = useSocket();
 
-    loadPayslips();
+  const loadPayslips = useCallback(async () => {
+    try {
+      const response = await api.get('/payroll/my');
+      setPayslips(response.data || []);
+    } catch (err) {
+      setError(err.response?.data?.message || 'Failed to load payslips.');
+    } finally {
+      setLoading(false);
+    }
   }, []);
+
+  useEffect(() => {
+    loadPayslips();
+  }, [loadPayslips, payrollUpdateTick]);
+
+  const totals = useMemo(() => {
+    return payslips.reduce(
+      (acc, item) => {
+        acc.gross += Number(item.grossSalary || 0);
+        acc.net += Number(item.netSalary || 0);
+        return acc;
+      },
+      { gross: 0, net: 0 }
+    );
+  }, [payslips]);
 
   async function handleOpenPayslip(id) {
     setError('');
@@ -44,6 +59,11 @@ export default function EmployeePayslips() {
           <h1 className="page-title">My Payslips</h1>
           <p className="page-subtitle">View and print or save your monthly salary payslips.</p>
         </div>
+        {payslips.length > 0 && (
+          <div style={{ fontSize: '12px', fontFamily: 'var(--font-mono)' }}>
+            Total Received ({payslips.length}): <strong>{formatCurrency(totals.net)}</strong>
+          </div>
+        )}
       </div>
 
       {error && <div className="alert alert-error">{error}</div>}
@@ -72,11 +92,15 @@ export default function EmployeePayslips() {
                     Number(item.unpaidLeaveDeduction || 0) + Number(item.otherDeductions || 0);
                   return (
                     <tr key={item._id}>
-                      <td><strong>{formatMonthYear(item.month, item.year)}</strong></td>
+                      <td>
+                        <strong>{formatMonthYear(item.month, item.year)}</strong>
+                      </td>
                       <td>{item.workingDays}</td>
                       <td>{formatCurrency(item.grossSalary)}</td>
                       <td>{formatCurrency(totalDeductions)}</td>
-                      <td><strong>{formatCurrency(item.netSalary)}</strong></td>
+                      <td>
+                        <strong>{formatCurrency(item.netSalary)}</strong>
+                      </td>
                       <td>
                         <button
                           type="button"

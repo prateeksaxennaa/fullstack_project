@@ -88,8 +88,9 @@ export default function Login() {
         <div style={{ marginTop: '16px', textAlign: 'center', fontSize: '13px', color: '#777777' }}>
           New employee?{' '}
           <Link to="/register" style={{ color: '#242424', fontWeight: 600, textDecoration: 'underline' }}>
-            Create an account
-          </Link>
+            Request an account
+          </Link>{' '}
+          (requires Admin activation)
         </div>
 
         <div className="demo-box">

@@ -3,19 +3,17 @@ const { validationResult } = require('express-validator');
 const Payroll = require('../models/Payroll');
 const User = require('../models/User');
 const Leave = require('../models/Leave');
-
-// Count inclusive calendar days between two YYYY-MM-DD strings
-function calculateInclusiveDays(startDateStr, endDateStr) {
-  const [sy, sm, sd] = startDateStr.split('-').map(Number);
-  const [ey, em, ed] = endDateStr.split('-').map(Number);
-  const startUtc = Date.UTC(sy, sm - 1, sd);
-  const endUtc = Date.UTC(ey, em - 1, ed);
-  return Math.floor((endUtc - startUtc) / (1000 * 60 * 60 * 24)) + 1;
-}
+const {
+  calculateInclusiveDays,
+  getDaysInMonth,
+  getPaginationParams,
+} = require('../utils/dateUtils');
+const { escapeRegex } = require('../utils/regexUtils');
+const { emitToUser } = require('../config/socket');
 
 // Retrieve approved Unpaid Leave days falling strictly within the selected month/year
 async function getApprovedUnpaidLeaveDaysForMonth(employeeId, month, year) {
-  const daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  const daysInMonth = getDaysInMonth(month, year);
   const monthStart = `${year}-${String(month).padStart(2, '0')}-01`;
   const monthEnd = `${year}-${String(month).padStart(2, '0')}-${String(daysInMonth).padStart(
     2,
@@ -40,7 +38,7 @@ async function getApprovedUnpaidLeaveDaysForMonth(employeeId, month, year) {
   return unpaidLeaveDays;
 }
 
-// Perform educational payroll calculation on the backend
+// Perform backend payroll calculation rounded consistently to 2 decimal places
 async function buildPayrollCalculation({
   employee,
   month,
@@ -101,16 +99,23 @@ async function previewPayroll(req, res, next) {
       return res.status(400).json({ message: 'Please select a valid employee.' });
     }
 
+    const parsedMonth = Number(month);
+    const parsedYear = Number(year);
+    const parsedWorkingDays = Number(workingDays);
+    const parsedBonus = Number(Number(bonus).toFixed(2));
+    const parsedOtherDeductions = Number(Number(otherDeductions).toFixed(2));
+
+    const maxMonthDays = getDaysInMonth(parsedMonth, parsedYear);
+    if (parsedWorkingDays > maxMonthDays) {
+      return res.status(400).json({
+        message: `Working days cannot exceed ${maxMonthDays} for the selected month.`,
+      });
+    }
+
     const employee = await User.findOne({ _id: employeeId, role: 'employee' });
     if (!employee) {
       return res.status(404).json({ message: 'Employee not found.' });
     }
-
-    const parsedMonth = Number(month);
-    const parsedYear = Number(year);
-    const parsedWorkingDays = Number(workingDays);
-    const parsedBonus = Number(bonus);
-    const parsedOtherDeductions = Number(otherDeductions);
 
     const calc = await buildPayrollCalculation({
       employee,
@@ -149,7 +154,7 @@ async function previewPayroll(req, res, next) {
   }
 }
 
-// POST /api/payroll/generate - Recalculate on backend and save payroll snapshot
+// POST /api/payroll/generate - Recalculate on backend and save immutable payroll snapshot
 async function generatePayroll(req, res, next) {
   try {
     const errors = validationResult(req);
@@ -170,16 +175,29 @@ async function generatePayroll(req, res, next) {
       return res.status(400).json({ message: 'Please select a valid employee.' });
     }
 
+    const parsedMonth = Number(month);
+    const parsedYear = Number(year);
+    const parsedWorkingDays = Number(workingDays);
+    const parsedBonus = Number(Number(bonus).toFixed(2));
+    const parsedOtherDeductions = Number(Number(otherDeductions).toFixed(2));
+
+    const maxMonthDays = getDaysInMonth(parsedMonth, parsedYear);
+    if (parsedWorkingDays > maxMonthDays) {
+      return res.status(400).json({
+        message: `Working days cannot exceed ${maxMonthDays} for the selected month.`,
+      });
+    }
+
     const employee = await User.findOne({ _id: employeeId, role: 'employee' });
     if (!employee) {
       return res.status(404).json({ message: 'Employee not found.' });
     }
 
-    const parsedMonth = Number(month);
-    const parsedYear = Number(year);
-    const parsedWorkingDays = Number(workingDays);
-    const parsedBonus = Number(bonus);
-    const parsedOtherDeductions = Number(otherDeductions);
+    if (!employee.isActive) {
+      return res.status(400).json({
+        message: 'Cannot generate payroll for an inactive employee.',
+      });
+    }
 
     const existingPayroll = await Payroll.findOne({
       employeeId: employee._id,
@@ -188,7 +206,7 @@ async function generatePayroll(req, res, next) {
     });
 
     if (existingPayroll) {
-      return res.status(400).json({
+      return res.status(409).json({
         message: 'Payroll has already been generated for this employee for the selected month.',
       });
     }
@@ -223,10 +241,18 @@ async function generatePayroll(req, res, next) {
       'employeeId',
       'employeeId'
     );
+
+    // Emit minimal non-sensitive metadata to the employee's private room
+    emitToUser(employee._id, 'payroll:generated', {
+      payrollId: populated._id,
+      month: parsedMonth,
+      year: parsedYear,
+    });
+
     res.status(201).json(populated);
   } catch (error) {
     if (error.code === 11000) {
-      return res.status(400).json({
+      return res.status(409).json({
         message: 'Payroll has already been generated for this employee for the selected month.',
       });
     }
@@ -234,7 +260,7 @@ async function generatePayroll(req, res, next) {
   }
 }
 
-// GET /api/payroll - Admin views all payroll records with optional month/year filters and pagination
+// GET /api/payroll - Admin views all payroll records with optional month/year/search filters
 async function getAllPayrolls(req, res, next) {
   try {
     const filter = {};
@@ -247,8 +273,18 @@ async function getAllPayrolls(req, res, next) {
       if (y >= 2000 && y <= 2100) filter.year = y;
     }
 
-    const page = Math.max(1, parseInt(req.query.page, 10) || 1);
-    const limit = Math.min(100, Math.max(1, parseInt(req.query.limit, 10) || 10));
+    const search = (req.query.search || '').trim();
+    if (search) {
+      const regex = new RegExp(escapeRegex(search), 'i');
+      const matchingUsers = await User.find({ employeeId: regex }, '_id');
+      filter.$or = [
+        { employeeName: regex },
+        { employeeDepartment: regex },
+        { employeeId: { $in: matchingUsers.map((u) => u._id) } },
+      ];
+    }
+
+    const { page, limit } = getPaginationParams(req.query, 10, 100);
 
     const total = await Payroll.countDocuments(filter);
     const totalPages = Math.max(1, Math.ceil(total / limit));

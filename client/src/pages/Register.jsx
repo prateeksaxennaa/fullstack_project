@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 
 export default function Register() {
@@ -12,7 +12,6 @@ export default function Register() {
   const [submitting, setSubmitting] = useState(false);
 
   const { register } = useAuth();
-  const navigate = useNavigate();
 
   async function handleSubmit(e) {
     e.preventDefault();
@@ -45,9 +44,15 @@ export default function Register() {
 
     setSubmitting(true);
     try {
-      await register(trimmedName, trimmedEmail, password);
-      setSuccess('Account created successfully. Redirecting...');
-      navigate('/employee');
+      const result = await register(trimmedName, trimmedEmail, password);
+      setSuccess(
+        result.message ||
+          'Registration submitted. Your account is pending Admin activation before you can sign in.'
+      );
+      setName('');
+      setEmail('');
+      setPassword('');
+      setConfirmPassword('');
     } catch (err) {
       setError(err.response?.data?.message || 'Unable to create account. Please try again.');
     } finally {
@@ -60,7 +65,9 @@ export default function Register() {
       <div className="login-card">
         <div className="login-brand">TechNova</div>
         <h1 className="login-title">Employee Registration</h1>
-        <p className="login-subtitle">Create your employee portal account.</p>
+        <p className="login-subtitle">
+          Submit your account request. An Admin must activate your profile before sign-in.
+        </p>
 
         {error && <div className="alert alert-error">{error}</div>}
         {success && <div className="alert alert-success">{success}</div>}
@@ -127,12 +134,12 @@ export default function Register() {
             className="btn btn-primary btn-block"
             disabled={submitting}
           >
-            {submitting ? 'Creating Account...' : 'Create Account'}
+            {submitting ? 'Submitting Request...' : 'Submit Registration'}
           </button>
         </form>
 
         <div style={{ marginTop: '16px', textAlign: 'center', fontSize: '13px', color: '#777777' }}>
-          Already have an account?{' '}
+          Already activated?{' '}
           <Link to="/login" style={{ color: '#242424', fontWeight: 600, textDecoration: 'underline' }}>
             Sign in
           </Link>

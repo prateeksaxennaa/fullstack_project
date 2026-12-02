@@ -2,10 +2,12 @@ const express = require('express');
 const { body } = require('express-validator');
 const {
   getEmployees,
+  getEmployeeOptions,
   getEmployeeById,
   createEmployee,
   updateEmployee,
   deactivateEmployee,
+  activateEmployee,
 } = require('../controllers/employeeController');
 const { protect, adminOnly } = require('../middleware/auth');
 
@@ -35,6 +37,8 @@ const employeeBaseValidation = [
 // All employee management routes require Admin role
 router.use(protect, adminOnly);
 
+// Important: /options must be registered before /:id
+router.get('/options', getEmployeeOptions);
 router.get('/', getEmployees);
 router.get('/:id', getEmployeeById);
 router.post(
@@ -47,6 +51,7 @@ router.post(
   ],
   createEmployee
 );
+router.put('/:id/activate', activateEmployee);
 router.put('/:id', employeeBaseValidation, updateEmployee);
 router.delete('/:id', deactivateEmployee);
 

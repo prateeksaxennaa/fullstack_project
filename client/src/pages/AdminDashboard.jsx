@@ -1,23 +1,7 @@
 import { useEffect, useState } from 'react';
 import api from '../api';
-
-function getKolkataDateString() {
-  return new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'Asia/Kolkata',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).format(new Date());
-}
-
-function formatTime(value) {
-  if (!value) return '—';
-  return new Date(value).toLocaleTimeString([], {
-    hour: '2-digit',
-    minute: '2-digit',
-    timeZone: 'Asia/Kolkata',
-  });
-}
+import StatusBadge from '../components/StatusBadge';
+import { formatTime, getKolkataDateString } from '../utils/formatters';
 
 export default function AdminDashboard() {
   const [stats, setStats] = useState({
@@ -35,9 +19,8 @@ export default function AdminDashboard() {
     async function loadOverview() {
       try {
         const today = getKolkataDateString();
-        const now = new Date();
-        const currentMonth = now.getMonth() + 1;
-        const currentYear = now.getFullYear();
+        const currentYear = Number(today.slice(0, 4));
+        const currentMonth = Number(today.slice(5, 7));
 
         const [empRes, attTodayRes, attAllRes, leavePendingRes, leaveAllRes, payrollRes] =
           await Promise.all([
@@ -49,45 +32,15 @@ export default function AdminDashboard() {
             api.get(`/payroll?month=${currentMonth}&year=${currentYear}&limit=1`),
           ]);
 
-        const totalEmployees =
-          typeof empRes.data.total === 'number'
-            ? empRes.data.total
-            : (empRes.data.employees || empRes.data || []).filter((emp) => emp.isActive).length;
-
-        const presentToday =
-          typeof attTodayRes.data.total === 'number'
-            ? attTodayRes.data.total
-            : (attTodayRes.data.records || attTodayRes.data || []).length;
-
-        const attendanceList = Array.isArray(attAllRes.data)
-          ? attAllRes.data
-          : attAllRes.data.records || [];
-
-        const leavesList = Array.isArray(leaveAllRes.data)
-          ? leaveAllRes.data
-          : leaveAllRes.data.leaves || [];
-
-        const pendingLeavesCount =
-          typeof leavePendingRes.data.total === 'number'
-            ? leavePendingRes.data.total
-            : leavesList.filter((item) => item.status === 'pending').length;
-
-        const payrollThisMonthCount =
-          typeof payrollRes.data.total === 'number'
-            ? payrollRes.data.total
-            : (payrollRes.data.payrolls || payrollRes.data || []).filter(
-                (item) => item.month === currentMonth && item.year === currentYear
-              ).length;
-
         setStats({
-          totalEmployees,
-          presentToday,
-          pendingLeaves: pendingLeavesCount,
-          payrollThisMonth: payrollThisMonthCount,
+          totalEmployees: empRes.data.total || 0,
+          presentToday: attTodayRes.data.total || 0,
+          pendingLeaves: leavePendingRes.data.total || 0,
+          payrollThisMonth: payrollRes.data.total || 0,
         });
 
-        setRecentLeaves(leavesList.slice(0, 5));
-        setRecentAttendance(attendanceList.slice(0, 5));
+        setRecentLeaves((leaveAllRes.data.leaves || []).slice(0, 5));
+        setRecentAttendance((attAllRes.data.records || []).slice(0, 5));
       } catch (err) {
         setError(err.response?.data?.message || 'Failed to load dashboard overview.');
       } finally {
@@ -161,17 +114,7 @@ export default function AdminDashboard() {
                         {leave.startDate} - {leave.endDate}
                       </td>
                       <td>
-                        <span
-                          className={`badge ${
-                            leave.status === 'approved'
-                              ? 'badge-success'
-                              : leave.status === 'rejected'
-                              ? 'badge-danger'
-                              : 'badge-warning'
-                          }`}
-                        >
-                          {leave.status.charAt(0).toUpperCase() + leave.status.slice(1)}
-                        </span>
+                        <StatusBadge status={leave.status} />
                       </td>
                     </tr>
                   ))}

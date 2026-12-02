@@ -3,8 +3,9 @@ const jwt = require('jsonwebtoken');
 const { validationResult } = require('express-validator');
 const User = require('../models/User');
 const { clearEmployeeCache } = require('../config/cache');
+const { generateEmployeeId } = require('../utils/idGenerator');
+const { disconnectUserSockets } = require('../config/socket');
 
-// Helper to build safe user response without password hash
 function formatSafeUser(user) {
   return {
     _id: user._id,
@@ -22,18 +23,16 @@ function formatSafeUser(user) {
   };
 }
 
-// Helper to get cookie options suited for local dev and production
 function getCookieOptions() {
   const isProduction = process.env.NODE_ENV === 'production';
   return {
     httpOnly: true,
     secure: isProduction,
     sameSite: isProduction ? 'none' : 'lax',
-    maxAge: 7 * 24 * 60 * 60 * 1000, // 7 days
+    maxAge: 7 * 24 * 60 * 60 * 1000,
   };
 }
 
-// Helper to sign JWT and attach HTTP-only cookie
 function sendTokenCookie(res, user) {
   const token = jwt.sign(
     { id: user._id, role: user.role },
@@ -43,25 +42,7 @@ function sendTokenCookie(res, user) {
   res.cookie('token', token, getCookieOptions());
 }
 
-// Helper to generate sequential Employee IDs like EMP001, EMP002, EMP003
-async function generateEmployeeId() {
-  const users = await User.find({}, 'employeeId');
-  let maxNumber = 0;
-
-  for (const user of users) {
-    const match = /^EMP(\d+)$/i.exec(user.employeeId || '');
-    if (match) {
-      const num = parseInt(match[1], 10);
-      if (num > maxNumber) {
-        maxNumber = num;
-      }
-    }
-  }
-
-  return `EMP${String(maxNumber + 1).padStart(3, '0')}`;
-}
-
-// POST /api/auth/register - Public Employee registration only
+// POST /api/auth/register - Public Employee registration (pending Admin activation)
 async function registerUser(req, res, next) {
   try {
     const errors = validationResult(req);
@@ -74,13 +55,13 @@ async function registerUser(req, res, next) {
 
     const existingUser = await User.findOne({ email: normalizedEmail });
     if (existingUser) {
-      return res.status(400).json({ message: 'An account with this email already exists.' });
+      return res.status(409).json({ message: 'An account with this email already exists.' });
     }
 
     const hashedPassword = await bcrypt.hash(password, 10);
     const employeeId = await generateEmployeeId();
 
-    // Always force employee role; never accept role from public registration
+    // Force employee role, zero salary defaults, and isActive: false until Admin activates
     const user = await User.create({
       name: name.trim(),
       email: normalizedEmail,
@@ -93,14 +74,14 @@ async function registerUser(req, res, next) {
       basicSalary: 0,
       hra: 0,
       otherAllowance: 0,
-      isActive: true,
+      isActive: false,
     });
 
     clearEmployeeCache();
-    sendTokenCookie(res, user);
 
     res.status(201).json({
-      message: 'Account created successfully.',
+      message: 'Registration submitted. Your account is pending Admin activation before you can sign in.',
+      pendingApproval: true,
       user: formatSafeUser(user),
     });
   } catch (error) {
@@ -108,7 +89,7 @@ async function registerUser(req, res, next) {
   }
 }
 
-// POST /api/auth/login - Login for Admin and Employee
+// POST /api/auth/login - Login for Admin and active Employees
 async function loginUser(req, res, next) {
   try {
     const errors = validationResult(req);
@@ -126,7 +107,7 @@ async function loginUser(req, res, next) {
 
     if (!user.isActive) {
       return res.status(403).json({
-        message: 'Your account is deactivated. Please contact Admin.',
+        message: 'Your account is inactive or pending Admin activation. Please contact Admin.',
       });
     }
 
@@ -135,7 +116,6 @@ async function loginUser(req, res, next) {
       return res.status(401).json({ message: 'Invalid email or password.' });
     }
 
-    clearEmployeeCache();
     sendTokenCookie(res, user);
 
     res.json({
@@ -147,8 +127,20 @@ async function loginUser(req, res, next) {
   }
 }
 
-// POST /api/auth/logout - Clear authentication cookie
+// POST /api/auth/logout - Clear authentication cookie and close active sockets
 function logoutUser(req, res) {
+  const token = req.cookies?.token;
+  if (token && process.env.JWT_SECRET) {
+    try {
+      const decoded = jwt.verify(token, process.env.JWT_SECRET);
+      if (decoded?.id) {
+        disconnectUserSockets(decoded.id);
+      }
+    } catch (error) {
+      // Ignore expired/invalid tokens on logout
+    }
+  }
+
   const isProduction = process.env.NODE_ENV === 'production';
   res.clearCookie('token', {
     httpOnly: true,

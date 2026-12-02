@@ -1,20 +1,8 @@
 const { validationResult } = require('express-validator');
 const Attendance = require('../models/Attendance');
 const User = require('../models/User');
-
-// Consistent Asia/Kolkata YYYY-MM-DD date string regardless of server timezone
-function getKolkataDateString(date = new Date()) {
-  return new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'Asia/Kolkata',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).format(date);
-}
-
-function escapeRegex(text) {
-  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-}
+const { getKolkataDateString, getPaginationParams } = require('../utils/dateUtils');
+const { escapeRegex } = require('../utils/regexUtils');
 
 function formatWorkingHours(checkIn, checkOut) {
   if (!checkIn || !checkOut) {
@@ -47,11 +35,11 @@ async function checkIn(req, res, next) {
 
     if (existing) {
       if (existing.checkOut) {
-        return res.status(400).json({
+        return res.status(409).json({
           message: 'You have already completed attendance for today.',
         });
       }
-      return res.status(400).json({
+      return res.status(409).json({
         message: 'You have already checked in today.',
       });
     }
@@ -65,37 +53,45 @@ async function checkIn(req, res, next) {
     res.status(201).json(formatAttendanceRecord(record));
   } catch (error) {
     if (error.code === 11000) {
-      return res.status(400).json({ message: 'You have already checked in today.' });
+      return res.status(409).json({ message: 'You have already checked in today.' });
     }
     next(error);
   }
 }
 
-// POST /api/attendance/check-out - Authenticated user checks out once after checking in
+// POST /api/attendance/check-out - Atomic check-out once after checking in
 async function checkOut(req, res, next) {
   try {
     const today = getKolkataDateString();
-    const record = await Attendance.findOne({
-      employeeId: req.user._id,
-      date: today,
-    });
 
-    if (!record) {
-      return res.status(400).json({
-        message: 'You must check in before checking out.',
+    const updatedRecord = await Attendance.findOneAndUpdate(
+      {
+        employeeId: req.user._id,
+        date: today,
+        checkOut: null,
+      },
+      { $set: { checkOut: new Date() } },
+      { new: true }
+    );
+
+    if (!updatedRecord) {
+      const existing = await Attendance.findOne({
+        employeeId: req.user._id,
+        date: today,
       });
-    }
 
-    if (record.checkOut) {
-      return res.status(400).json({
+      if (!existing) {
+        return res.status(400).json({
+          message: 'You must check in before checking out.',
+        });
+      }
+
+      return res.status(409).json({
         message: 'You have already checked out today.',
       });
     }
 
-    record.checkOut = new Date();
-    await record.save();
-
-    res.json(formatAttendanceRecord(record));
+    res.json(formatAttendanceRecord(updatedRecord));
   } catch (error) {
     next(error);
   }
@@ -142,8 +138,7 @@ async function getAllAttendance(req, res, next) {
     }
 
     const { date = '', search = '' } = req.query;
-    const page = Math.max(1, parseInt(req.query.page, 10) || 1);
-    const limit = Math.min(100, Math.max(1, parseInt(req.query.limit, 10) || 10));
+    const { page, limit } = getPaginationParams(req.query, 10, 100);
 
     const filter = {};
 
@@ -157,8 +152,7 @@ async function getAllAttendance(req, res, next) {
         { $or: [{ name: regex }, { employeeId: regex }] },
         '_id'
       );
-      const userIds = matchingUsers.map((u) => u._id);
-      filter.employeeId = { $in: userIds };
+      filter.employeeId = { $in: matchingUsers.map((u) => u._id) };
     }
 
     const total = await Attendance.countDocuments(filter);

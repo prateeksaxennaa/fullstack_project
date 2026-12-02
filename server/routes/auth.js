@@ -7,13 +7,18 @@ const {
   getCurrentUser,
 } = require('../controllers/authController');
 const { protect } = require('../middleware/auth');
-const { loginLimiter } = require('../middleware/rateLimiter');
+const { loginLimiter, registerLimiter } = require('../middleware/rateLimiter');
+const { issueCsrfToken } = require('../middleware/csrf');
 
 const router = express.Router();
+
+// GET /api/auth/csrf-token
+router.get('/csrf-token', issueCsrfToken);
 
 // POST /api/auth/register
 router.post(
   '/register',
+  registerLimiter,
   [
     body('name').trim().notEmpty().withMessage('Full name is required.'),
     body('email').trim().isEmail().withMessage('Please enter a valid email address.'),

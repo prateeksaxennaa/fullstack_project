@@ -6,6 +6,7 @@ import Login from './pages/Login';
 import Register from './pages/Register';
 import AdminDashboard from './pages/AdminDashboard';
 import AdminEmployees from './pages/AdminEmployees';
+import AdminEmployeeDetail from './pages/AdminEmployeeDetail';
 import AdminAttendance from './pages/AdminAttendance';
 import AdminLeaves from './pages/AdminLeaves';
 import AdminPayroll from './pages/AdminPayroll';
@@ -61,6 +62,16 @@ export default function App() {
           }
         />
         <Route
+          path="/admin/employees/:id"
+          element={
+            <ProtectedRoute allowedRole="admin">
+              <Layout pageTitle="Employee Profile">
+                <AdminEmployeeDetail />
+              </Layout>
+            </ProtectedRoute>
+          }
+        />
+        <Route
           path="/admin/attendance"
           element={
             <ProtectedRoute allowedRole="admin">
@@ -97,7 +108,7 @@ export default function App() {
           element={
             <ProtectedRoute allowedRole="employee">
               <Layout pageTitle="Employee Overview">
-                <EmployeeDashboard user={user} />
+                <EmployeeDashboard />
               </Layout>
             </ProtectedRoute>
           }

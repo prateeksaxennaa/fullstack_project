@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import LiveFooter from './LiveFooter';
+import NotificationBanner from './NotificationBanner';
 
 const ADMIN_NAV = [
   { to: '/admin', label: 'Overview', end: true },
@@ -91,7 +93,12 @@ export default function Layout({ pageTitle, children }) {
           </div>
         </header>
 
-        <main className="content">{children}</main>
+        <main className="content">
+          <NotificationBanner />
+          {children}
+        </main>
+
+        <LiveFooter />
       </div>
     </div>
   );

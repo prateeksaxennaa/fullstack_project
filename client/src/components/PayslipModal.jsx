@@ -1,29 +1,4 @@
-const MONTH_NAMES = [
-  'January',
-  'February',
-  'March',
-  'April',
-  'May',
-  'June',
-  'July',
-  'August',
-  'September',
-  'October',
-  'November',
-  'December',
-];
-
-export function formatMonthYear(month, year) {
-  const monthName = MONTH_NAMES[month - 1] || `Month ${month}`;
-  return `${monthName} ${year}`;
-}
-
-export function formatCurrency(amount) {
-  return `₹${Number(amount || 0).toLocaleString('en-IN', {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  })}`;
-}
+import { formatCurrency, formatMonthYear } from '../utils/formatters';
 
 export default function PayslipModal({ payslip, onClose }) {
   if (!payslip) return null;
@@ -63,7 +38,9 @@ export default function PayslipModal({ payslip, onClose }) {
               </div>
             </div>
             <div style={{ textAlign: 'right', fontSize: '13px', color: '#777777' }}>
-              <div>Employee ID: <strong style={{ color: '#242424' }}>{employeeCode}</strong></div>
+              <div>
+                Employee ID: <strong style={{ color: '#242424' }}>{employeeCode}</strong>
+              </div>
               <div>Working Days: {payslip.workingDays}</div>
             </div>
           </div>

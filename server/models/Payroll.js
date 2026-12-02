@@ -80,6 +80,7 @@ const payrollSchema = new mongoose.Schema(
     netSalary: {
       type: Number,
       required: true,
+      min: 0,
     },
     createdBy: {
       type: mongoose.Schema.Types.ObjectId,
