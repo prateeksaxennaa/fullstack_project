@@ -199,6 +199,7 @@ export default function LiveFooter() {
                 }}
                 disabled={loggingOut}
                 className="tlf-keycap tlf-keycap-red"
+                title="Sign Out"
                 aria-label="Sign out of TechNova"
               >
                 Esc
